@@ -7,6 +7,7 @@ import { TRACKS, topicKey, trackLabel, type Issue, type Profile, type SubjectsFi
 
 const ORDER = ["국어", "수학", "영어", "사회", "과학", "기술·가정/정보", "교양", "예술", "체육", "제2외국어/한문"];
 const MAX_PICKS = 10;
+const PLAN_LABEL: Record<string, string> = { free: "무료", basic: "베이직", premium: "프리미엄" };
 
 interface Pick { k: string; t: string; s: string; tr: string }
 interface Rate { picked: number; members: number; same_track_picked: number; same_track_members: number }
@@ -43,8 +44,10 @@ export default function Explorer() {
   const sb = getSupabase();
   const [data, setData] = useState<SubjectsFile | null>(null);
   const [session, setSession] = useState<Session | null>(null);
+  const [plan, setPlan] = useState("");
   const [profile, setProfile] = useState<Profile>(EMPTY);
   const [draft, setDraft] = useState({ track: "", dept: "", keywords: "" });
+  const [editing, setEditing] = useState(false);
   const [picks, setPicks] = useState<Pick[]>([]);
   const [rates, setRates] = useState<Record<string, Rate>>({});
   const [q, setQ] = useState("");
@@ -68,7 +71,7 @@ export default function Explorer() {
 
   // 로그인 회원은 서버 값으로 덮어씁니다
   useEffect(() => {
-    if (!sb || !session) return;
+    if (!sb || !session) return setPlan("");
     const uid = session.user.id;
     sb.from("profiles").select("grade,track,dept,keywords,subjects").eq("id", uid).single().then(({ data }) => {
       if (!data) return;
@@ -79,19 +82,40 @@ export default function Explorer() {
     sb.from("picks").select("topic_key,title,subject,track").eq("user_id", uid).then(({ data }) => {
       if (data) setPicks(data.map((r) => ({ k: r.topic_key, t: r.title, s: r.subject, tr: r.track })));
     });
+    sb.from("subscriptions").select("plan,status").eq("user_id", uid).single().then(({ data }) => {
+      setPlan(data && data.status === "active" ? data.plan : "free");
+    });
   }, [sb, session]);
 
+  // 알림은 잠시 보였다가 사라집니다
+  useEffect(() => {
+    if (!note) return;
+    const t = setTimeout(() => setNote(""), 3600);
+    return () => clearTimeout(t);
+  }, [note]);
+
   const persistProfile = useCallback(
-    async (p: Profile) => {
+    async (p: Profile, okMsg?: string) => {
       setProfile(p);
       save("profile", p);
       if (sb && session) {
         const { error } = await sb.from("profiles").upsert({ id: session.user.id, ...p, updated_at: new Date().toISOString() });
-        setNote(error ? "저장하지 못했습니다. 잠시 뒤 다시 시도해 주세요." : "계정에 저장했습니다. 선택한 주제는 이름 없이 비율 집계에만 쓰입니다.");
-      } else setNote("로그인하지 않은 상태라 이 기기에만 보관합니다.");
+        setNote(error ? "저장하지 못했습니다. 잠시 뒤 다시 시도해 주세요." : okMsg ?? "계정에 저장했습니다.");
+      } else setNote(okMsg ? `${okMsg} 로그인하지 않아 이 기기에만 보관합니다.` : "로그인하지 않은 상태라 이 기기에만 보관합니다.");
     },
     [sb, session],
   );
+
+  // 과목 칩: 누르면 바로 담기고(다시 누르면 빠지고), 아래에 그 과목의 진로별 방향이 나옵니다
+  function markSubject(name: string) {
+    setSubject(name);
+    setTrack(null);
+    const on = profile.subjects.includes(name);
+    persistProfile(
+      { ...profile, subjects: on ? profile.subjects.filter((s) => s !== name) : [...profile.subjects, name] },
+      on ? `「${name}」을(를) 뺐습니다.` : `「${name}」을(를) 담았습니다.`,
+    );
+  }
 
   async function togglePick(t: string, s: string, tr: string) {
     const k = topicKey(t);
@@ -110,7 +134,7 @@ export default function Explorer() {
     }
   }
 
-  // 결과 화면
+  // 과목 상세
   const view = useMemo(() => {
     const v = data?.subjects[subject];
     if (!v) return null;
@@ -143,17 +167,21 @@ export default function Explorer() {
   async function runAi() {
     if (!sb || !session) return setAi({ loading: false, picks: [], msg: "AI 추천은 로그인 후 쓸 수 있습니다." });
     setAi({ loading: true, picks: [], msg: "" });
-    const res = await fetch("/api/ai/recommend", { method: "POST", headers: { authorization: `Bearer ${session.access_token}` } });
-    const j = await res.json();
-    if (!res.ok) return setAi({ loading: false, picks: [], msg: j.error ?? "AI 추천을 불러오지 못했습니다." });
-    setAi({ loading: false, picks: j.picks, msg: `이번 달 ${j.used}/${j.limit}회 사용했습니다.` });
+    try {
+      const res = await fetch("/api/ai/recommend", { method: "POST", headers: { authorization: `Bearer ${session.access_token}` } });
+      const j = await res.json();
+      if (!res.ok) return setAi({ loading: false, picks: [], msg: j.error ?? "AI 추천을 불러오지 못했습니다." });
+      setAi({ loading: false, picks: j.picks, msg: `이번 달 ${j.used}/${j.limit}회 사용했습니다.` });
+    } catch {
+      setAi({ loading: false, picks: [], msg: "AI 추천을 불러오지 못했습니다. 연결 상태를 확인한 뒤 다시 시도해 주세요." });
+    }
   }
 
   function RateRow({ title, subj, tr }: { title: string; subj: string; tr: string }) {
     const k = topicKey(title);
     const on = picks.some((p) => p.k === k);
     const r = rates[k];
-    let label: React.ReactNode = "선택 비율은 로그인한 회원끼리 집계됩니다";
+    let label: React.ReactNode = session ? "선택 비율을 불러오는 중입니다" : "선택 비율은 로그인한 회원끼리 집계됩니다";
     let pct = 0;
     if (session && r) {
       if (!r.members) label = "아직 집계된 회원이 없습니다";
@@ -185,144 +213,204 @@ export default function Explorer() {
   const subjects = data ? Object.entries(data.subjects).filter(([k]) => !q || k.includes(q)) : [];
   const groups = ORDER.map((g) => [g, subjects.filter(([, v]) => v.group === g)] as const).filter(([, l]) => l.length);
   const inMine = profile.subjects.includes(subject);
+  const done1 = !!profile.track;
+  const done2 = profile.subjects.length > 0;
+  const showForm = editing || !done1;
+  const stepState = (done: boolean, active: boolean) => (done ? "done" : active ? "now" : "todo");
 
   return (
     <>
-      <header className="band">
+      <header className="band hero">
         <div className="wrap">
           <div className="topbar">
-            {sb && (session ? (
-              <>
-                <span>{session.user.email}</span>
-                <button onClick={() => sb.auth.signOut()}>로그아웃</button>
-              </>
-            ) : (
-              <a href="/login">로그인</a>
-            ))}
-          </div>
-          <div style={{ display: "grid", gridTemplateColumns: "minmax(0,1fr) auto", gap: 20, alignItems: "end" }}>
-            <div>
-              <h1>선택과목을 마킹하면, 진로별 탐구 방향이 나옵니다</h1>
-              <p>내 진로를 저장하고 선택과목을 담으면 맞춤 주제가 나옵니다. 주제를 고르면 지금 회원 중 몇 %가 같은 주제를 골랐는지 함께 보여 줍니다.</p>
-            </div>
-            <div className="ctl">
-              <div className="seg" role="group" aria-label="학년">
-                {[2, 3].map((g) => (
-                  <button key={g} aria-pressed={profile.grade === g} onClick={() => persistProfile({ ...profile, grade: g as 2 | 3 })}>
-                    고{g}<small>2022 개정</small>
-                  </button>
-                ))}
-              </div>
-              <input id="q" type="search" placeholder="과목 이름 찾기" aria-label="과목 검색" value={q} onChange={(e) => setQ(e.target.value.trim())} />
+            <span className="brand">선택과목 진로 탐색기</span>
+            <div className="user">
+              {sb && (session ? (
+                <>
+                  {plan && <span className="plan">{PLAN_LABEL[plan] ?? plan}</span>}
+                  <span className="email">{session.user.email}</span>
+                  <button onClick={() => sb.auth.signOut()}>로그아웃</button>
+                </>
+              ) : (
+                <a href="/login">로그인</a>
+              ))}
             </div>
           </div>
+          <h1>선택과목을 마킹하면, 진로별 탐구 방향이 나옵니다</h1>
+          <p>내 진로를 저장하고 선택과목을 담으면 맞춤 주제가 나옵니다. 주제를 고르면 회원 중 몇 %가 같은 주제를 골랐는지 함께 보여 줍니다.</p>
         </div>
       </header>
 
-      <section className="band me">
+      <nav className="steps" aria-label="진행 단계">
         <div className="wrap">
-          <div className="mehead">
-            <h2>내 진로 설정</h2>
-            <span className="who">{session ? "계정별로 저장됩니다" : "로그인하지 않으면 이 기기에만 저장됩니다"}</span>
-          </div>
-          <form
-            className="pf"
-            onSubmit={(e) => {
-              e.preventDefault();
-              persistProfile({ ...profile, track: draft.track, dept: draft.dept.slice(0, 30), keywords: draft.keywords.slice(0, 60) });
-              if (draft.track) setTrack(draft.track);
-            }}
-          >
-            <label htmlFor="pTrack">희망 계열
-              <select id="pTrack" value={draft.track} onChange={(e) => setDraft({ ...draft, track: e.target.value })}>
-                <option value="">계열 선택</option>
-                {TRACKS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
-              </select>
-            </label>
-            <label htmlFor="pDept">희망 학과<input id="pDept" placeholder="예: 약학과" value={draft.dept} onChange={(e) => setDraft({ ...draft, dept: e.target.value })} /></label>
-            <label htmlFor="pKw">관심 키워드<input id="pKw" placeholder="예: 항생제, 신약, 데이터" value={draft.keywords} onChange={(e) => setDraft({ ...draft, keywords: e.target.value })} /></label>
-            <button className="save" type="submit">저장</button>
-          </form>
-          <div className="mysubj">
-            <b>내 선택과목</b>
-            {profile.subjects.length ? profile.subjects.map((s) => (
-              <span className="ms" key={s}>{s}<button aria-label={`${s} 빼기`} onClick={() => persistProfile({ ...profile, subjects: profile.subjects.filter((x) => x !== s) })}>×</button></span>
-            )) : <span className="who">아래 답안지에서 과목을 누른 뒤 「내 선택과목에 담기」를 눌러 주세요.</span>}
-          </div>
-          {note && <p className="hint">{note}</p>}
+          <a href="#s1" className={`step ${stepState(done1, true)}`}><i>1</i>내 진로{done1 && <small>완료</small>}</a>
+          <span className="dash" aria-hidden="true" />
+          <a href="#s2" className={`step ${stepState(done2, done1)}`}><i>2</i>선택과목 마킹{done2 && <small>{profile.subjects.length}개 담음</small>}</a>
+          <span className="dash" aria-hidden="true" />
+          <a href="#s3" className={`step ${stepState(false, done1 && done2)}`}><i>3</i>추천 주제</a>
+          <a href="#mine" className="count">내가 고른 주제 <b>{picks.length} / {MAX_PICKS}</b></a>
+        </div>
+      </nav>
+
+      <section className="band me" id="s1">
+        <div className="wrap">
+          {showForm ? (
+            <>
+              <div className="mehead">
+                <h2>내 진로 설정</h2>
+                <span className="who">{session ? "계정별로 저장됩니다" : "로그인하지 않으면 이 기기에만 저장됩니다"}</span>
+              </div>
+              <form
+                className="pf"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  persistProfile({ ...profile, track: draft.track, dept: draft.dept.slice(0, 30), keywords: draft.keywords.slice(0, 60) }, "내 진로를 저장했습니다.");
+                  if (draft.track) setTrack(draft.track);
+                  setEditing(false);
+                }}
+              >
+                <div className="field">
+                  <span className="flabel" id="gradeLabel">학년</span>
+                  <div className="seg" role="group" aria-labelledby="gradeLabel">
+                    {[2, 3].map((g) => (
+                      <button type="button" key={g} aria-pressed={profile.grade === g} onClick={() => persistProfile({ ...profile, grade: g as 2 | 3 }, `고${g} 기준으로 바꿨습니다.`)}>
+                        고{g}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <label htmlFor="pTrack">희망 계열
+                  <select id="pTrack" value={draft.track} onChange={(e) => setDraft({ ...draft, track: e.target.value })}>
+                    <option value="">계열 선택</option>
+                    {TRACKS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+                  </select>
+                </label>
+                <label htmlFor="pDept">희망 학과<input id="pDept" placeholder="예: 약학과" value={draft.dept} onChange={(e) => setDraft({ ...draft, dept: e.target.value })} /></label>
+                <label htmlFor="pKw">관심 키워드<input id="pKw" placeholder="예: 항생제, 신약, 데이터" value={draft.keywords} onChange={(e) => setDraft({ ...draft, keywords: e.target.value })} /></label>
+                <button className="save" type="submit">저장</button>
+              </form>
+            </>
+          ) : (
+            <div className="mesum">
+              <b>내 진로</b>
+              <span className="fact">고{profile.grade}</span>
+              <span className="fact">{trackLabel(profile.track)}</span>
+              {profile.dept && <span className="fact">{profile.dept}</span>}
+              {profile.keywords && <span className="fact">{profile.keywords}</span>}
+              <button className="link" onClick={() => setEditing(true)}>수정</button>
+            </div>
+          )}
         </div>
       </section>
 
-      <section className="band rec">
-        <div className="wrap">
-          <div className="rhead">
-            <div>
-              <h2>나를 위한 추천 주제</h2>
-              <div className="sub">
-                {profile.subjects.length ? `내 선택과목 ${profile.subjects.length}개 · ${profile.track ? trackLabel(profile.track) : "계열 미정"} · 고${profile.grade} 기준으로 골랐습니다.` : "선택과목과 희망 계열을 저장하면 맞춤 주제가 나옵니다."}
-              </div>
+      <div className="band work">
+        <div className="wrap split">
+          <section className="board" id="s2" aria-labelledby="s2h">
+            <div className="shead">
+              <h2 id="s2h">선택과목 마킹</h2>
+              <input id="q" type="search" placeholder="과목 이름 찾기" aria-label="과목 검색" value={q} onChange={(e) => setQ(e.target.value.trim())} />
             </div>
-            {profile.subjects.length > 0 && (
-              <button className="copy" onClick={runAi} disabled={ai.loading}>{ai.loading ? "AI가 고르는 중…" : "AI 맞춤 추천 받기"}</button>
+            <p className="hint top">누르면 바로 담기고, 다시 누르면 빠집니다. 누른 과목의 진로별 방향은 <a href="#res">아래</a>에 나옵니다.</p>
+            <div className="groups">
+              {groups.map(([g, list]) => {
+                const mine = list.filter(([name]) => profile.subjects.includes(name)).length;
+                return (
+                  <div className="grp" key={g}>
+                    <h3>{g}<span>{mine ? `${mine}개 담음` : `${list.length}과목`}</span></h3>
+                    <div className="chips">
+                      {list.map(([name, v]) => {
+                        const n = v.tracks.reduce((m, t) => m + t.topics.length, 0);
+                        return (
+                          <button key={name} className={`chip${n < 3 ? " thin" : ""}${name === subject ? " cur" : ""}`} aria-pressed={profile.subjects.includes(name)} onClick={() => markSubject(name)}>
+                            <i />{name}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })}
+              {data && !groups.length && <p className="empty">「{q}」(으)로 찾은 과목이 없습니다.</p>}
+              {!data && <p className="empty">과목 데이터를 불러오는 중입니다.</p>}
+            </div>
+            <p className="hint">고2·고3 모두 2022 개정 교육과정 과목명으로 보여 줍니다. 흐리게 보이는 과목은 자료가 아직 적습니다.</p>
+          </section>
+
+          <section className="rec" id="s3" aria-labelledby="s3h">
+            <div className="shead">
+              <div>
+                <h2 id="s3h">나를 위한 추천 주제</h2>
+                <div className="sub">
+                  {done2 ? `내 선택과목 ${profile.subjects.length}개 · ${profile.track ? trackLabel(profile.track) : "계열 미정"} · 고${profile.grade} 기준으로 골랐습니다.` : "선택과목을 담으면 맞춤 주제가 나옵니다."}
+                </div>
+              </div>
+              {done2 && (
+                <button className="aibtn" onClick={runAi} disabled={ai.loading}>{ai.loading ? "AI가 고르는 중…" : "AI 맞춤 추천 받기"}</button>
+              )}
+            </div>
+
+            {!done2 && (
+              <div className="guide">
+                <b>아직 담은 과목이 없습니다</b>
+                <p>{done1 ? "왼쪽 답안지에서 이번 학기에 듣는 과목을 눌러 주세요." : "먼저 위에서 희망 계열을 저장하고, 답안지에서 듣는 과목을 눌러 주세요."}</p>
+              </div>
             )}
-          </div>
-          {ai.msg && <p className="hint">{ai.msg}</p>}
-          {ai.picks.length > 0 && (
-            <div className="reclist" style={{ marginBottom: 14 }}>
-              {ai.picks.map((p) => (
-                <div className="rc ai" key={p.base.title}>
-                  <span className="lab">AI 맞춤</span>
-                  <h4>{p.title}</h4>
-                  <div className="meta"><span className="tag red">{p.base.subj}</span><span className="tag orig">원래 주제: {p.base.title}</span></div>
-                  <p className="why2">{p.reason}</p>
-                  <dl><dt>진로역량 질문</dt><dd>{p.question}</dd></dl>
-                  <RateRow title={p.base.title} subj={p.base.subj} tr={p.base.track} />
+
+            {ai.msg && (
+              <p className="aimsg" role="status">
+                {ai.msg}
+                {!session && sb && <> <a href="/login">로그인하기</a></>}
+              </p>
+            )}
+            {ai.loading && (
+              <div className="reclist" aria-hidden="true">
+                {[0, 1, 2].map((i) => <div className="rc skel" key={i}><span /><span /><span /></div>)}
+              </div>
+            )}
+            {ai.picks.length > 0 && (
+              <div className="reclist">
+                {ai.picks.map((p) => (
+                  <div className="rc ai" key={p.base.title}>
+                    <span className="lab">AI 맞춤</span>
+                    <h4>{p.title}</h4>
+                    <div className="meta"><span className="tag red">{p.base.subj}</span><span className="tag orig">원래 주제: {p.base.title}</span></div>
+                    <p className="why2">{p.reason}</p>
+                    <dl><dt>진로역량 질문</dt><dd>{p.question}</dd></dl>
+                    <RateRow title={p.base.title} subj={p.base.subj} tr={p.base.track} />
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <div className="reclist">
+              {recs.map((x) => (
+                <div className="rc" key={x.title}>
+                  <div className="meta"><span className="tag red">{x.subj}</span><span className="tag">{x.kind === "issue" ? "시의성 주제" : "교과 탐구"}</span></div>
+                  <h4>{x.title}</h4>
+                  <p className="why2">{x.why.join(" · ") || "교과 연계 주제"}</p>
+                  <RateRow title={x.title} subj={x.subj} tr={x.track} />
                 </div>
               ))}
             </div>
-          )}
-          <div className="reclist">
-            {recs.map((x) => (
-              <div className="rc" key={x.title}>
-                <h4>{x.title}</h4>
-                <div className="meta"><span className="tag red">{x.subj}</span><span className="tag">{x.kind === "issue" ? "시의성 주제" : "교과 탐구"}</span></div>
-                <p className="why2">{x.why.join(" · ") || "교과 연계 주제"}</p>
-                <RateRow title={x.title} subj={x.subj} tr={x.track} />
-              </div>
-            ))}
-          </div>
-          {picks.length > 0 && (
-            <div className="mine">
-              <h3>내가 고른 주제 {picks.length}개</h3>
-              <ul>{picks.map((p) => <li key={p.k}>{p.t} <span className="who">· {p.s}</span></li>)}</ul>
-            </div>
-          )}
-        </div>
-      </section>
 
-      <section className="band board">
-        <div className="wrap">
-          <div className="groups">
-            {groups.map(([g, list]) => (
-              <div className="grp" key={g}>
-                <h3>{g}<span>{list.length}과목</span></h3>
-                <div className="chips">
-                  {list.map(([name, v]) => {
-                    const n = v.tracks.reduce((m, t) => m + t.topics.length, 0);
-                    return (
-                      <button key={name} className={`chip${n < 3 ? " thin" : ""}`} aria-pressed={name === subject}
-                        onClick={() => { setSubject(name); setTrack(null); document.getElementById("res")?.scrollIntoView({ behavior: "smooth" }); }}>
-                        <i />{name}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            ))}
-          </div>
-          <p className="hint">고2·고3 모두 2022 개정 교육과정 과목명으로 보여 주며, 학년에 맞는 수준의 탐구 방향을 먼저 보여 줍니다.</p>
+            <div className="mine" id="mine">
+              <h3>내가 고른 주제 <span>{picks.length} / {MAX_PICKS}</span></h3>
+              {picks.length ? (
+                <ul>
+                  {picks.map((p) => (
+                    <li key={p.k}>
+                      <span>{p.t} <span className="who">· {p.s}</span></span>
+                      <button aria-label={`${p.t} 선택 취소`} onClick={() => togglePick(p.t, p.s, p.tr)}>×</button>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="who">마음에 드는 주제에서 「이 주제 선택」을 누르면 여기에 모입니다.</p>
+              )}
+            </div>
+          </section>
         </div>
-      </section>
+      </div>
 
       <main className="band" id="res">
         <div className="wrap">
@@ -332,11 +420,11 @@ export default function Explorer() {
             <>
               <div className="rhead">
                 <div>
+                  <div className="eyebrow">과목 자세히 보기</div>
                   <h2>{subject}</h2>
                   <div className="sub">고{profile.grade} · {view.v.group} · 2022 개정 · 이 과목과 이어지는 진로 {view.tracks.length}개</div>
                 </div>
-                <button className="copy addsubj" aria-pressed={inMine}
-                  onClick={() => persistProfile({ ...profile, subjects: inMine ? profile.subjects.filter((s) => s !== subject) : [...profile.subjects, subject] })}>
+                <button className="copy addsubj" aria-pressed={inMine} onClick={() => markSubject(subject)}>
                   {inMine ? "내 선택과목에 담김" : "내 선택과목에 담기"}
                 </button>
               </div>
@@ -399,6 +487,7 @@ export default function Explorer() {
         </div>
       </main>
       <footer className="band"><div className="wrap">추천 방향은 대학의 권장·핵심 과목 지정, 교과 단원 연계, 최근 사회 이슈를 함께 고려해 구성했습니다. 학과 목록은 예시이며 지원 대학의 모집요강으로 최종 확인하시기 바랍니다.</div></footer>
+      <div id="toast" role="status" aria-live="polite" className={note ? "on" : ""}>{note}</div>
     </>
   );
 }
