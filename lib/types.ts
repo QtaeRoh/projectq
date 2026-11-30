@@ -15,6 +15,13 @@ export interface Topic {
   q: string; // 핵심 질문
   ext: string; // 이어 가기
   exp: boolean; // 실험 필요 여부
+  sat?: 0 | 1 | 2; // 겹침 정도: 0 드묾 · 1 보통 · 2 흔함 (앞선 학생 기록 기준, 숫자·등급은 화면에 쓰지 않습니다)
+  alt?: string; // 흔한 소재일 때 방향을 바꾸는 제안
+  next?: string; // 다음 학년에 이어 갈 주제
+  nextWhy?: string;
+  design?: string; // 6단계 탐구 설계 (문제제기→설계→실행→분석→해석→성찰)
+  src?: string; // 자료원·도구
+  warn?: string; // 주의사항
 }
 
 export interface Issue {
@@ -44,12 +51,34 @@ export interface SubjectsFile {
 }
 
 export interface Profile {
-  grade: 2 | 3;
+  grade: 1 | 2 | 3;
   track: string;
   dept: string;
   keywords: string;
   subjects: string[];
 }
+
+// public/data/guide.json — 과목 선택 도우미
+export interface GuideSubject { name: string; group: string; kind: string; core: number; rec: number; help: number }
+export interface GuideDept { name: string; track: string; core: string[]; rec: string[]; help: string[] }
+export interface GuideFile {
+  tracks: Record<string, { label: string; depts: number; subjects: GuideSubject[] }>;
+  depts: GuideDept[];
+}
+
+// public/data/flows.json — 3개년 탐구 흐름 예시
+export interface FlowStep { g: 1 | 2 | 3; topic: string; role: string; subj: string; alt: string; book: string }
+export interface Flow { track: string; sub: string; name: string; steps: FlowStep[]; logic: string; caution: string }
+export interface FlowsFile { flows: Flow[] }
+
+export interface DataMeta { version: string; asOf: string; generated: string; subjects: number; topics: number; issues: number; depts: number; flows: number }
+
+// 겹침 정도를 문장으로 풉니다. 인원·등급은 쓰지 않습니다.
+export const OVERLAP: Record<0 | 1 | 2, { word: string; text: string; pct: number }> = {
+  0: { word: "드묾", text: "앞선 학생들이 드물게 다룬 소재입니다", pct: 14 },
+  1: { word: "보통", text: "앞선 학생들이 가끔 다룬 소재입니다", pct: 48 },
+  2: { word: "흔함", text: "앞선 학생들이 자주 다룬 소재라 접근을 달리하는 편이 좋습니다", pct: 86 },
+};
 
 export const TRACKS: [string, string][] = [
   ["인문", "인문·어문"],
