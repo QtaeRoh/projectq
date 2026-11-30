@@ -212,6 +212,27 @@ export async function POST(req: Request) {
     if (error) console.error("추천 이력 기록 실패", error.message);
     const ok = new Set((claimed ?? []).map((r) => r.topic_key as string));
     final = out.filter((o) => ok.has(topicKey(o.base.title)));
+    // 받은 추천을 계정에 보관합니다. 한 번 나간 주제는 다시 추천되지 않으므로 회원이 언제든 다시 볼 수 있어야 합니다.
+    if (final.length) {
+      const { error: keepErr } = await admin.from("ai_recs").upsert(
+        final.map((o) => ({
+          user_id: user.id,
+          topic_key: topicKey(o.base.title),
+          title: o.title,
+          base_title: o.base.title,
+          subject: o.base.subj,
+          track: o.base.track,
+          sat: o.base.sat ?? null,
+          reason: o.reason,
+          question: o.question,
+          issue: o.issue ?? null,
+          unit: o.unit ?? null,
+          fresh: o.fresh,
+        })),
+        { onConflict: "user_id,topic_key", ignoreDuplicates: true },
+      );
+      if (keepErr) console.error("받은 추천 보관 실패", keepErr.message);
+    }
   }
   const ok = final.length > 0;
   if (!ok) console.error("AI 추천 결과 없음", { model, stop_reason: res.stop_reason, output_tokens: res.usage.output_tokens, parsed: out.length });
