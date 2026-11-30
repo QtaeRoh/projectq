@@ -66,6 +66,8 @@ export default function Explorer() {
   const [track, setTrack] = useState<string | null>(null);
   const [note, setNote] = useState("");
   const [ai, setAi] = useState<{ loading: boolean; picks: AiPick[]; msg: string }>({ loading: false, picks: [], msg: "" });
+  const [newOnes, setNew] = useState<string[]>([]); // 방금 받은 추천 표시용
+  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({}); // 교과군 펼침 상태(직접 연 것)
 
   // 데이터·세션·저장값 불러오기
   useEffect(() => {
@@ -94,6 +96,15 @@ export default function Explorer() {
     sb.from("picks").select("topic_key,title,subject,track,grade").eq("user_id", uid).then(({ data }) => {
       if (data) setPicks(data.map((r) => ({ k: r.topic_key, t: r.title, s: r.subject, tr: r.track, g: r.grade ?? undefined })));
     });
+    // 받은 AI 추천은 계정에 보관되어 있습니다(새로 고쳐도 남습니다)
+    sb.from("ai_recs").select("title,base_title,subject,track,sat,reason,question,issue,unit,fresh").eq("user_id", uid).order("created_at", { ascending: false }).limit(60).then(({ data }) => {
+      if (!data) return;
+      const kept: AiPick[] = data.map((r) => ({
+        title: r.title, reason: r.reason, question: r.question, fresh: r.fresh, issue: r.issue ?? undefined, unit: r.unit ?? undefined,
+        base: { title: r.base_title, subj: r.subject, track: r.track, sat: (r.sat ?? undefined) as 0 | 1 | 2 | undefined },
+      }));
+      setAi((a) => ({ ...a, picks: kept }));
+    });
   }, [sb, session]);
 
   // 알림은 잠시 보였다가 사라집니다
@@ -115,10 +126,13 @@ export default function Explorer() {
     [sb, session],
   );
 
-  // 과목 칩: 누르면 바로 담기고(다시 누르면 빠지고), 아래에 그 과목의 진로별 방향이 나옵니다
-  function markSubject(name: string) {
+  // 과목 칩은 담기·빼기만 합니다. 과목 자세히 보기는 viewSubject로 따로 엽니다.
+  function viewSubject(name: string) {
     setSubject(name);
     setTrack(null);
+    document.getElementById("res")?.scrollIntoView({ behavior: "smooth" });
+  }
+  function markSubject(name: string) {
     const on = profile.subjects.includes(name);
     persistProfile(
       { ...profile, subjects: on ? profile.subjects.filter((s) => s !== name) : [...profile.subjects, name] },
@@ -192,14 +206,17 @@ export default function Explorer() {
 
   async function runAi() {
     if (!sb || !session) return setAi({ loading: false, picks: [], msg: "AI 추천은 로그인 후 쓸 수 있습니다." });
-    setAi({ loading: true, picks: [], msg: "" });
+    setAi((a) => ({ ...a, loading: true, msg: "" }));
     try {
       const res = await fetch("/api/ai/recommend", { method: "POST", headers: { authorization: `Bearer ${session.access_token}` } });
       const j = await res.json();
-      if (!res.ok) return setAi({ loading: false, picks: [], msg: j.error ?? "AI 추천을 불러오지 못했습니다." });
-      setAi({ loading: false, picks: j.picks, msg: `이번 달 ${j.used}/${j.limit}회 사용했습니다.` });
+      if (!res.ok) return setAi((a) => ({ ...a, loading: false, msg: j.error ?? "AI 추천을 불러오지 못했습니다." }));
+      const fresh = j.picks as AiPick[];
+      setNew(fresh.map((x) => x.base.title));
+      // 새로 받은 추천을 앞에 두고, 전에 받은 추천은 그대로 둡니다
+      setAi((a) => ({ loading: false, picks: [...fresh, ...a.picks.filter((o) => !fresh.some((n) => n.base.title === o.base.title))], msg: `추천 ${fresh.length}개를 받았습니다. 받은 추천은 계정에 보관됩니다. 이번 달 ${j.used}/${j.limit}회 사용했습니다.` }));
     } catch {
-      setAi({ loading: false, picks: [], msg: "AI 추천을 불러오지 못했습니다. 연결 상태를 확인한 뒤 다시 시도해 주세요." });
+      setAi((a) => ({ ...a, loading: false, msg: "AI 추천을 불러오지 못했습니다. 연결 상태를 확인한 뒤 다시 시도해 주세요." }));
     }
   }
 
@@ -333,18 +350,37 @@ export default function Explorer() {
               <h2 id="s2h">선택과목 마킹</h2>
               <input id="q" type="search" placeholder="과목 이름 찾기" aria-label="과목 검색" value={q} onChange={(e) => setQ(e.target.value.trim())} />
             </div>
-            <p className="hint top">누르면 바로 담기고, 다시 누르면 빠집니다. 누른 과목의 진로별 방향은 <a href="#res">아래</a>에 나옵니다.</p>
+            <p className="hint top">이번 학기에 듣는 과목을 누르면 담기고, 다시 누르면 빠집니다.</p>
+            {profile.subjects.length > 0 && (
+              <div className="mybox">
+                <b>담은 과목 {profile.subjects.length}개</b>
+                <div className="chips">
+                  {profile.subjects.map((s) => (
+                    <span className="ms" key={s}>
+                      <button className="see" onClick={() => viewSubject(s)}>{s} <small>자세히</small></button>
+                      <button aria-label={`${s} 빼기`} onClick={() => markSubject(s)}>×</button>
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
             <div className="groups">
               {groups.map(([g, list]) => {
                 const mine = list.filter(([name]) => profile.subjects.includes(name)).length;
+                const open = q ? true : openGroups[g] ?? false;
                 return (
-                  <div className="grp" key={g}>
-                    <h3>{g}<span>{mine ? `${mine}개 담음` : `${list.length}과목`}</span></h3>
-                    <div className="chips">
+                  <div className={`grp${open ? " open" : ""}`} key={g}>
+                    <h3>
+                      <button aria-expanded={open} onClick={() => setOpenGroups((o) => ({ ...o, [g]: !open }))}>
+                        <span>{g}</span>
+                        <span className="cnt">{mine ? `${mine}개 담음 · ` : ""}{list.length}과목 {open ? "접기" : "펼치기"}</span>
+                      </button>
+                    </h3>
+                    <div className="chips" hidden={!open}>
                       {list.map(([name, v]) => {
                         const n = v.tracks.reduce((m, t) => m + t.topics.length, 0);
                         return (
-                          <button key={name} className={`chip${n < 3 ? " thin" : ""}${name === subject ? " cur" : ""}`} aria-pressed={profile.subjects.includes(name)} onClick={() => markSubject(name)}>
+                          <button key={name} className={`chip${n < 3 ? " thin" : ""}`} aria-pressed={profile.subjects.includes(name)} onClick={() => markSubject(name)}>
                             <i />{name}
                           </button>
                         );
@@ -356,7 +392,7 @@ export default function Explorer() {
               {data && !groups.length && <p className="empty">「{q}」(으)로 찾은 과목이 없습니다.</p>}
               {!data && <p className="empty">과목 데이터를 불러오는 중입니다.</p>}
             </div>
-            <p className="hint">고2·고3 모두 2022 개정 교육과정 과목명으로 보여 줍니다. 흐리게 보이는 과목은 자료가 아직 적습니다.</p>
+            <p className="hint">2022 개정 교육과정 과목명으로 보여 줍니다. 흐리게 보이는 과목은 자료가 아직 적습니다.</p>
           </section>
 
           <section className="rec" id="s3" aria-labelledby="s3h">
@@ -381,7 +417,7 @@ export default function Explorer() {
             {!done2 && (
               <div className="guide">
                 <b>아직 담은 과목이 없습니다</b>
-                <p>{done1 ? "왼쪽 답안지에서 이번 학기에 듣는 과목을 눌러 주세요." : "먼저 위에서 희망 계열을 저장하고, 답안지에서 듣는 과목을 눌러 주세요."}</p>
+                <p>{done1 ? "교과군을 펼쳐 이번 학기에 듣는 과목을 눌러 주세요." : "먼저 위에서 희망 계열을 저장하고, 교과군을 펼쳐 듣는 과목을 눌러 주세요."}</p>
               </div>
             )}
 
@@ -397,13 +433,16 @@ export default function Explorer() {
               </div>
             )}
             {ai.picks.length > 0 && (
-              <p className="hint top">여기 나온 주제는 다른 회원에게 다시 추천되지 않습니다. 설계에 들어가기 전에 자료가 실제로 있는지 먼저 확인해 보세요.</p>
+              <>
+                <h3 className="kept">받은 추천 <span>{ai.picks.length}개 · 계정에 보관됩니다</span></h3>
+                <p className="hint top">여기 나온 주제는 다른 회원에게 다시 추천되지 않습니다. 설계에 들어가기 전에 자료가 실제로 있는지 먼저 확인해 보세요.</p>
+              </>
             )}
             {ai.picks.length > 0 && (
               <div className="reclist">
                 {ai.picks.map((p) => (
                   <div className="rc ai" key={p.base.title}>
-                    <span className="lab"><span aria-hidden="true">👍</span> 추천</span>
+                    <span className="lab"><span aria-hidden="true">👍</span> 추천{newOnes.includes(p.base.title) && " · 방금 받음"}</span>
                     <h4>{p.title}</h4>
                     <div className="meta">
                       <span className="tag red">{p.base.subj}</span>
@@ -424,10 +463,11 @@ export default function Explorer() {
               </div>
             )}
 
+            {ai.picks.length > 0 && recs.length > 0 && <h3 className="kept">더 살펴볼 주제</h3>}
             <div className="reclist">
               {recs.map((x) => (
                 <div className="rc" key={x.title}>
-                  <div className="meta"><span className="tag red">{x.subj}</span><span className="tag">{x.kind === "issue" ? "시의성 주제" : "교과 탐구"}</span></div>
+                  <div className="meta"><button className="tag red" onClick={() => viewSubject(x.subj)}>{x.subj}</button><span className="tag">{x.kind === "issue" ? "시의성 주제" : "교과 탐구"}</span></div>
                   <h4>{x.title}</h4>
                   <p className="why2">{x.why.join(" · ") || "교과 연계 주제"}</p>
                   <RateRow title={x.title} subj={x.subj} tr={x.track} sat={x.sat} />
@@ -465,6 +505,14 @@ export default function Explorer() {
                 <div>
                   <div className="eyebrow">과목 자세히 보기</div>
                   <h2>{subject}</h2>
+                  <label className="pickview">다른 과목 보기
+                    <select value={subject} onChange={(e) => { setSubject(e.target.value); setTrack(null); }}>
+                      {ORDER.map((g) => {
+                        const list = data ? Object.entries(data.subjects).filter(([, v]) => v.group === g) : [];
+                        return list.length ? <optgroup key={g} label={g}>{list.map(([name]) => <option key={name} value={name}>{name}</option>)}</optgroup> : null;
+                      })}
+                    </select>
+                  </label>
                   <div className="sub">고{profile.grade} · {view.v.group} · 2022 개정 · 이 과목과 이어지는 진로 {view.tracks.length}개</div>
                 </div>
                 <button className="copy addsubj" aria-pressed={inMine} onClick={() => markSubject(subject)}>

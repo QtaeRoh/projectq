@@ -326,3 +326,28 @@ footer { color: var(--soft); font-size: 13px; }
 @media (max-width: 600px) {
   .coach li { grid-template-columns: minmax(0, 1fr); gap: 2px; }
 }
+
+/* 교과군 접기 */
+.grp { padding: 0; }
+.grp h3 { padding: 0; margin: 0; border: 0; display: block; }
+.grp h3 button { width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 10px; border: 0; background: transparent; color: var(--red-ink); font: 800 15px "Gothic A1", "Noto Sans KR", sans-serif; min-height: 48px; padding: 0 12px; text-align: left; }
+.grp h3 .cnt { color: var(--soft); font: 500 13px "Noto Sans KR", sans-serif; white-space: nowrap; }
+.grp.open h3 button { border-bottom: 1.5px dashed var(--line); }
+.grp .chips { padding: 12px; }
+.grp .chips[hidden] { display: none; }
+
+/* 담은 과목 */
+.mybox { background: var(--card); border: 1.5px solid var(--pen); border-radius: 8px; padding: 12px; margin-bottom: 12px; display: grid; gap: 8px; }
+.mybox b { color: var(--pen); font-size: 14px; }
+.ms { display: inline-flex; align-items: center; background: var(--pen); color: var(--bg); border-radius: 999px; padding-left: 4px; }
+.ms button { border: 0; background: transparent; color: inherit; min-height: 44px; font-size: 14.5px; font-weight: 500; }
+.ms .see { padding: 0 6px 0 12px; }
+.ms .see small { font-size: 12px; opacity: 0.8; margin-left: 4px; text-decoration: underline; }
+.ms button:last-child { width: 40px; font-size: 18px; line-height: 1; border-radius: 50%; }
+
+/* 받은 추천 */
+.kept { font-size: 18px; font-weight: 800; margin-top: 4px; }
+.kept span { color: var(--soft); font: 500 14px "Noto Sans KR", sans-serif; margin-left: 6px; letter-spacing: 0; }
+button.tag { background: transparent; font: inherit; font-size: 13px; min-height: 28px; text-decoration: underline; }
+.pickview { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; font-size: 14px; font-weight: 700; color: var(--pen); }
+.pickview select { font-size: 16px; min-height: 44px; border: 1.5px solid var(--line); border-radius: 8px; padding: 0 10px; background: var(--card); color: var(--ink); max-width: 100%; }
