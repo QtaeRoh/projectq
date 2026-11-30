@@ -1,0 +1,389 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>선택과목 진로 탐색기</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Gothic+A1:wght@500;700;800&family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE everyday — 고2·고3 학생과 상담 교사가 함께 보는 학습 도구
+   IDEA OMR 답안지: 과목을 마킹하면 진로별 답안 노트가 펼쳐진다
+   PICTURE 교과군별 과목 마킹 보드(답안지 칸) 자체가 첫 화면의 그림
+   COLOUR 흰 종이, OMR 적색 칸선, 연분홍 칸, 컴퓨터용 사인펜 먹색
+   TYPE Gothic A1 800 제목 + Noto Sans KR 본문
+   LAYOUT 상단 적색 띠(제목·학년·검색) → 마킹 보드 → 결과(진로 탭, 좌 추천 방향 / 우 시의성·진로역량 질문) / 폰은 한 줄 */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#17131a);--ink:light-dark(#1d1a1c,#f3eef0);--soft:light-dark(#6b6166,#b9adb3);--red:light-dark(#d23a4f,#ff7d8f);--pink:light-dark(#fdecee,#2b1d24);--line:light-dark(#f2b8c0,#5a3341);--pen:light-dark(#1f2a44,#c9d4ff);--card:light-dark(#fff,#1f1a22);--hi:light-dark(#1f2a44,#ff7d8f)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.6 "Noto Sans KR",system-ui,sans-serif;overflow-x:clip;word-break:keep-all;overflow-wrap:anywhere}
+h1,h2,h3{font-family:"Gothic A1","Noto Sans KR",sans-serif;letter-spacing:-.02em;line-height:1.1;margin:0}
+.band{padding:clamp(22px,3.5vw,44px) max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+header{background:var(--red);color:#fff}
+header .wrap{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:20px;align-items:end}
+header h1{font-size:clamp(30px,4.4vw,46px);font-weight:800;text-wrap:balance}
+header p{margin:10px 0 0;max-width:60ch;opacity:.92}
+.ctl{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:flex-end}
+.seg{display:flex;background:rgba(255,255,255,.18);border-radius:999px;padding:4px}
+.seg button{border:0;background:transparent;color:#fff;font:700 15px "Noto Sans KR",sans-serif;padding:0 18px;min-height:44px;border-radius:999px;cursor:pointer}
+.seg button[aria-pressed=true]{background:#fff;color:#b52a3f}
+.seg small{font-weight:500;opacity:.8;margin-left:4px}
+#q{font:16px "Noto Sans KR",sans-serif;min-height:44px;width:200px;border:2px solid rgba(255,255,255,.6);background:rgba(255,255,255,.12);color:#fff;border-radius:10px;padding:0 12px}
+#q::placeholder{color:rgba(255,255,255,.8)}
+button:focus-visible,input:focus-visible,.chip:focus-visible{outline:3px solid var(--pen);outline-offset:2px}
+.board{background:var(--pink);border-bottom:2px solid var(--line)}
+.groups{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:14px}
+.grp{background:var(--card);border:1.5px solid var(--line);border-radius:6px;padding:12px 12px 14px}
+.grp h3{font-size:15px;color:var(--red);font-weight:800;padding-bottom:8px;margin-bottom:10px;border-bottom:1.5px dashed var(--line);display:flex;justify-content:space-between}
+.grp h3 span{color:var(--soft);font:500 13px "Noto Sans KR",sans-serif}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{display:inline-flex;align-items:center;gap:7px;border:1.5px solid var(--line);background:transparent;color:var(--ink);border-radius:999px;padding:6px 12px 6px 7px;font:500 14px "Noto Sans KR",sans-serif;cursor:pointer;min-height:36px}
+.chip i{width:14px;height:20px;border:1.5px solid var(--red);border-radius:50%;flex:none}
+.chip:hover{border-color:var(--red)}
+.chip[aria-pressed=true]{border-color:var(--pen);background:var(--pen);color:var(--bg)}
+.chip[aria-pressed=true] i{background:var(--bg);border-color:var(--bg)}
+.chip.thin{opacity:.55}
+.hint{color:var(--soft);font-size:14px;margin:12px 0 0}
+#res{scroll-margin-top:8px}
+.rhead{display:flex;flex-wrap:wrap;gap:14px;align-items:end;justify-content:space-between;margin-bottom:14px}
+.rhead h2{font-size:clamp(28px,3.6vw,40px);font-weight:800}
+.rhead .sub{color:var(--soft);margin-top:6px}
+.copy{border:1.5px solid var(--ink);background:transparent;color:var(--ink);border-radius:10px;min-height:44px;padding:0 16px;font:700 15px "Noto Sans KR",sans-serif;cursor:pointer}
+.tabs{display:flex;flex-wrap:wrap;gap:8px;border-bottom:2px solid var(--ink);padding-bottom:12px;margin-bottom:22px}
+.tab{border:1.5px solid var(--ink);background:transparent;color:var(--ink);border-radius:8px;min-height:44px;padding:0 16px;font:700 15px "Noto Sans KR",sans-serif;cursor:pointer}
+.tab[aria-selected=true]{background:var(--red);border-color:var(--red);color:#fff}
+.cols{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:clamp(20px,3vw,40px)}
+.sec h3{font-size:22px;font-weight:800;margin-bottom:4px}
+.sec .lead{color:var(--soft);font-size:15px;margin:0 0 14px}
+.depts{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
+.dp{border-radius:6px;padding:4px 10px;font-size:14px;background:var(--pink);border:1px solid var(--line)}
+.dp b{color:var(--red);font-size:12px;margin-right:5px}
+.why{font-size:15px;border-left:3px solid var(--red);padding:2px 0 2px 12px;margin:0 0 22px}
+.card{border:1.5px solid var(--line);border-radius:8px;padding:14px 16px;margin-bottom:12px;background:var(--card)}
+.card h4{margin:0 0 6px;font:700 17px/1.4 "Noto Sans KR",sans-serif}
+.meta{display:flex;flex-wrap:wrap;gap:6px;font-size:13px;color:var(--soft);margin-bottom:8px}
+.tag{border:1px solid var(--soft);border-radius:4px;padding:0 6px;white-space:nowrap}
+.tag.red{border-color:var(--red);color:var(--red)}
+dl{margin:0;display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 12px;font-size:15px}
+dt{font-weight:700;color:var(--pen);white-space:nowrap}
+dd{margin:0}
+.issue{border:1.5px solid var(--pen);border-radius:8px;margin-bottom:16px;overflow:hidden;background:var(--card)}
+.issue .top{background:var(--pen);color:var(--bg);padding:12px 16px}
+.issue .top b{font:800 18px "Gothic A1","Noto Sans KR",sans-serif}
+.issue .top p{margin:4px 0 0;font-size:14px;opacity:.88}
+.issue .body{padding:14px 16px}
+.issue .how{font-size:15px;margin:0 0 12px}
+.issue .how b{color:var(--red)}
+ol.qs{margin:0;padding:0;list-style:none;display:grid;gap:10px}
+ol.qs li{display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px;font-size:15.5px}
+ol.qs li span{font-size:12px;font-weight:700;color:var(--red);border:1.5px solid var(--red);border-radius:4px;padding:1px 6px;height:fit-content;white-space:nowrap;margin-top:2px}
+.exam{margin-top:26px;background:var(--pink);border-radius:8px;padding:16px}
+.exam h3{font-size:18px;margin-bottom:8px}
+.exam li{font-size:15px;margin-bottom:6px}
+.empty{color:var(--soft);font-size:15px;border:1.5px dashed var(--line);border-radius:8px;padding:14px}
+footer{color:var(--soft);font-size:13px;border-top:1.5px solid var(--line)}
+#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:8px;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none}
+.me{border-bottom:1.5px solid var(--line)}
+.mehead{display:flex;flex-wrap:wrap;gap:10px;align-items:baseline;justify-content:space-between;margin-bottom:14px}
+.mehead h2,.rec h2{font-size:clamp(24px,3vw,32px);font-weight:800}
+.who{font-size:14px;color:var(--soft)}
+.pf{display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) auto;gap:12px;align-items:end}
+.pf label{display:grid;gap:4px;font-size:14px;font-weight:700;color:var(--pen)}
+.pf input,.pf select{font:16px "Noto Sans KR",sans-serif;min-height:44px;border:1.5px solid var(--line);border-radius:8px;padding:0 10px;background:var(--card);color:var(--ink)}
+.save{min-height:44px;border:0;border-radius:8px;background:var(--red);color:#fff;font:700 15px "Noto Sans KR",sans-serif;padding:0 22px;cursor:pointer}
+.mysubj{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:14px;font-size:14px}
+.mysubj b{margin-right:4px}
+.ms{display:inline-flex;align-items:center;gap:4px;background:var(--pen);color:var(--bg);border-radius:999px;padding:3px 4px 3px 12px}
+.ms button{border:0;background:transparent;color:inherit;font-size:16px;line-height:1;cursor:pointer;width:26px;height:26px;border-radius:50%}
+.rec{background:var(--pink);border-bottom:2px solid var(--line)}
+.reclist{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px}
+.rc{background:var(--card);border:1.5px solid var(--line);border-radius:8px;padding:14px 16px;display:grid;gap:8px;align-content:start}
+.rc h4{margin:0;font:700 16px/1.4 "Noto Sans KR",sans-serif}
+.rc .why2{font-size:14px;color:var(--soft);margin:0}
+.tag.orig{white-space:normal}
+.rc dl{grid-template-columns:minmax(0,1fr);gap:2px}
+.ai{border-color:var(--pen);border-width:2px}
+.ai .lab{font-size:12px;font-weight:700;color:var(--bg);background:var(--pen);border-radius:4px;padding:1px 7px;width:fit-content}
+.pickrow{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;justify-content:space-between;border-top:1px dashed var(--line);padding-top:10px;margin-top:4px}
+.rate{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--soft)}
+.rate .bar{width:90px;height:8px;border-radius:4px;background:var(--pink);border:1px solid var(--line);overflow:hidden;flex:none}
+.rate .bar i{display:block;height:100%;background:var(--red)}
+.rate b{color:var(--ink);white-space:nowrap}
+.pick{min-height:36px;border:1.5px solid var(--red);background:transparent;color:var(--red);border-radius:8px;padding:0 12px;font:700 14px "Noto Sans KR",sans-serif;cursor:pointer;white-space:nowrap}
+.pick[aria-pressed=true]{background:var(--red);color:#fff}
+.mine{margin-top:20px}
+.mine h3{font-size:18px;margin-bottom:8px}
+.mine ul{margin:0;padding-left:18px;font-size:15px}
+.addsubj{border-color:var(--red);color:var(--red)}
+.addsubj[aria-pressed=true]{background:var(--red);color:#fff}
+@media(max-width:860px){.pf{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+@media(max-width:860px){.cols{grid-template-columns:minmax(0,1fr)}header .wrap{grid-template-columns:minmax(0,1fr)}.ctl{justify-content:flex-start}}
+@media(max-width:600px){.pf{grid-template-columns:minmax(0,1fr)}.reclist{grid-template-columns:minmax(0,1fr)}#q{width:100%}.ctl{display:grid;grid-template-columns:minmax(0,1fr)}.seg button{flex:1}.groups{grid-template-columns:minmax(0,1fr)}dl{grid-template-columns:minmax(0,1fr)}}
+@media(prefers-reduced-motion:reduce){#toast{transition:none}}
+</style>
+</head>
+<body>
+<header class="band"><div class="wrap">
+  <div>
+    <h1>선택과목을 마킹하면, 진로별 탐구 방향이 나옵니다</h1>
+    <p>내 진로를 저장하고 선택과목을 담으면 맞춤 주제가 나옵니다. 주제를 고르면 지금 회원 중 몇 %가 같은 주제를 골랐는지 함께 보여 줍니다.</p>
+  </div>
+  <div class="ctl">
+    <div class="seg" role="group" aria-label="학년">
+      <button id="g2" aria-pressed="true">고2<small>2022 개정</small></button>
+      <button id="g3" aria-pressed="false">고3<small>2022 개정</small></button>
+    </div>
+    <input id="q" type="search" placeholder="과목 이름 찾기" aria-label="과목 검색">
+  </div>
+</div></header>
+
+<section class="band me"><div class="wrap">
+  <div class="mehead"><h2>내 진로 설정</h2><span class="who" id="who">로그인 확인 중</span></div>
+  <form class="pf" id="pf">
+    <label for="pTrack">희망 계열<select id="pTrack"></select></label>
+    <label for="pDept">희망 학과<input id="pDept" placeholder="예: 약학과"></label>
+    <label for="pKw">관심 키워드<input id="pKw" placeholder="예: 항생제, 신약, 데이터"></label>
+    <button class="save" type="submit">저장</button>
+  </form>
+  <div class="mysubj" id="mySubj"></div>
+  <p class="hint" id="saveNote"></p>
+</div></section>
+
+<section class="band rec"><div class="wrap">
+  <div class="rhead"><div><h2>나를 위한 추천 주제</h2><div class="sub" id="recSub"></div></div><button class="copy" id="aiBtn" hidden>AI 맞춤 추천 받기</button></div>
+  <div id="aiOut"></div>
+  <div class="reclist" id="recList"></div>
+  <div class="mine" id="mine"></div>
+</div></section>
+
+<section class="band board"><div class="wrap">
+  <div class="groups" id="groups"></div>
+  <p class="hint" id="hint"></p>
+</div></section>
+
+<main class="band" id="res"><div class="wrap" id="out"><p class="empty">과목 데이터를 불러오는 중입니다.</p></div></main>
+
+<footer class="band"><div class="wrap">추천 방향은 대학의 권장·핵심 과목 지정, 교과 단원 연계, 최근 사회 이슈를 함께 고려해 구성했습니다. 학과 목록은 예시이며 지원 대학의 모집요강으로 최종 확인하시기 바랍니다. MVP 버전입니다.</div></footer>
+<div id="toast" role="status"></div>
+
+<script>
+{
+const ORDER=['국어','수학','영어','사회','과학','기술·가정/정보','교양','예술','체육','제2외국어/한문'];
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const st={grade:2,key:null,track:null,q:''};
+let D=null;
+try{st.grade=+(localStorage.getItem('gr')||2)}catch(e){}
+
+function topicCount(names){return names.reduce((n,s)=>n+(D.subjects[s]?.tracks||[]).reduce((m,t)=>m+t.topics.length,0),0)}
+
+function subjectList(){
+  return Object.entries(D.subjects).map(([k,v])=>({name:k,maps:[k],group:v.group}));
+}
+
+function renderBoard(){
+  const list=subjectList().filter(s=>!st.q||s.name.includes(st.q));
+  const by={};list.forEach(s=>(by[s.group]=by[s.group]||[]).push(s));
+  const html=ORDER.filter(g=>by[g]).map(g=>`<div class="grp"><h3>${esc(g)}<span>${by[g].length}과목</span></h3><div class="chips">${
+    by[g].map(s=>`<button class="chip${topicCount(s.maps)<3?' thin':''}" data-k="${esc(s.name)}" aria-pressed="${s.name===st.key}"><i></i>${esc(s.name)}</button>`).join('')}</div></div>`).join('');
+  document.getElementById('groups').innerHTML=html||'<p class="empty">찾는 과목이 없습니다.</p>';
+  document.getElementById('hint').textContent='고2·고3 모두 2022 개정 교육과정 과목명으로 보여 주며, 학년에 맞는 수준의 탐구 방향을 먼저 보여 줍니다. 흐리게 표시된 과목은 아직 탐구 방향이 적은 과목입니다.';
+}
+
+function view(){
+  const sel=subjectList().find(s=>s.name===st.key);if(!sel) return null;
+  const m=new Map();const exam=[];
+  sel.maps.forEach(s=>{const v=D.subjects[s];if(!v) return;exam.push(...v.exam);
+    v.tracks.forEach(t=>{const o=m.get(t.track)||{track:t.track,label:t.label,depts:[],topics:[],issues:[]};
+      t.depts.forEach(d=>{if(!o.depts.some(x=>x.name===d.name))o.depts.push(d)});
+      t.topics.forEach(x=>{if(!o.topics.some(y=>y.t===x.t))o.topics.push(x)});
+      t.issues.forEach(x=>{if(!o.issues.some(y=>y.issue===x.issue))o.issues.push(x)});
+      m.set(t.track,o)})});
+  const tracks=[...m.values()];
+  tracks.forEach(t=>{t.topics.sort((a,b)=>(b.g===st.grade)-(a.g===st.grade));t.depts=t.depts.slice(0,6)});
+  return {sel,tracks,exam:exam.slice(0,3)};
+}
+
+function shortT(t){return t.length>34?t.slice(0,33)+'…':t}
+function qs(issue,v,t){
+  const S=v.sel.name,dept=t.depts[0]?.name||t.label+' 계열 학과';
+  const unit=t.topics[0]?.unit?.split('>').pop().trim();
+  return [
+    ['교과 이수',`「${S}」에서 배운 개념 중 '${issue.issue}'를 설명하는 데 바로 쓸 수 있는 것은 무엇인가요?${unit?` '${unit}' 단원에서 출발한다면 어떤 질문을 세울 수 있을까요?`:' 교과서 어느 단원에서 출발할 수 있을까요?'}`],
+    ['진로 탐색',`${dept}에 진학한다면 '${issue.issue}'에서 가장 먼저 풀어야 할 문제는 무엇이라고 보나요? 근거가 되는 자료를 한 가지 들어 말해 보세요.`],
+    ['탐구 심화',`'${shortT(issue.title)}'를 직접 탐구한다면, 결론을 내리기 전에 확인해야 할 한계나 반대 근거는 무엇인가요?`]
+  ];
+}
+
+function renderResult(){
+  const out=document.getElementById('out');
+  if(!st.key){out.innerHTML='<p class="empty">위 답안지에서 선택과목 하나를 마킹하세요. 처음이라면 '+'「확률과 통계」나 「사회와 문화」'+'부터 눌러 보셔도 됩니다.</p>';return}
+  const v=view();if(!v||!v.tracks.length){out.innerHTML='<p class="empty">이 과목은 아직 진로별 자료가 준비되지 않았습니다. 같은 교과군의 다른 과목을 눌러 보세요.</p>';return}
+  if(!v.tracks.some(t=>t.track===st.track)) st.track=v.tracks.some(t=>t.track===prof.track)?prof.track:v.tracks[0].track;
+  const t=v.tracks.find(x=>x.track===st.track);
+  const mapsNote=' · 2022 개정';
+  const tps=t.topics.slice(0,3);
+  out.innerHTML=`
+  <div class="rhead"><div><h2>${esc(v.sel.name)}</h2><div class="sub">고${st.grade} · ${esc(v.sel.group)}${esc(mapsNote)} · 이 과목과 이어지는 진로 ${v.tracks.length}개</div></div>
+  <div class="ctl" style="justify-content:flex-start"><button class="copy addsubj" id="addSubj" aria-pressed="${prof.subjects.includes(v.sel.name)}">${prof.subjects.includes(v.sel.name)?'내 선택과목에 담김':'내 선택과목에 담기'}</button><button class="copy" id="copy">결과 복사</button></div></div>
+  <div class="tabs" role="tablist">${v.tracks.map(x=>`<button class="tab" role="tab" data-t="${esc(x.track)}" aria-selected="${x.track===st.track}">${esc(x.label)}</button>`).join('')}</div>
+  <div class="cols">
+    <div class="sec">
+      <h3>추천 방향</h3><p class="lead">${esc(t.label)} 계열에서 이 과목을 어떻게 살리면 좋은지 정리했습니다.</p>
+      ${t.depts.length?`<div class="depts">${t.depts.map(d=>`<span class="dp">${d.level?`<b>${esc(d.level)}</b>`:''}${esc(d.name)}</span>`).join('')}</div>
+      <p class="why"><b>${esc(t.depts[0].name)}</b>에서 이 과목을 보는 이유: ${esc(t.depts[0].why)}</p>`:'<p class="why">이 계열에서는 과목 자체보다 탐구 방식으로 연결하는 편이 자연스럽습니다.</p>'}
+      ${tps.length?tps.map(x=>`<div class="card"><h4>${esc(x.t)}</h4>
+        <div class="meta">${x.type?`<span class="tag">${esc(x.type)}</span>`:''}<span class="tag ${x.g===st.grade?'red':''}">고${x.g} 수준</span>${x.exp?'<span class="tag">실험 필요</span>':'<span class="tag">자료 조사로 가능</span>'}</div>
+        <dl>${x.unit?`<dt>출발 단원</dt><dd>${esc(x.unit)}</dd>`:''}${x.q?`<dt>핵심 질문</dt><dd>${esc(x.q)}</dd>`:''}<dt>평가 관점</dt><dd>${esc(x.point)}</dd>${x.ext?`<dt>이어 가기</dt><dd>${esc(x.ext)}</dd>`:''}</dl>${pickRow(x.t,v.sel.name,t.track)}</div>`).join(''):'<p class="empty">이 계열의 탐구 방향 예시는 준비 중입니다. 오른쪽 시의성 질문에서 출발해 보세요.</p>'}
+    </div>
+    <div class="sec">
+      <h3>시의성 질문 → 진로역량 질문</h3><p class="lead">요즘 이슈를 이 과목으로 풀어 보고, 같은 이슈로 진로역량을 점검하는 질문입니다.</p>
+      ${t.issues.length?t.issues.map(i=>`<div class="issue"><div class="top"><b>${esc(i.issue)}</b>${i.why?`<p>${esc(i.why.replace(/와 연결된다\.?$|이슈와 연결된다\.?$/,'').trim())}</p>`:''}</div>
+        <div class="body"><p class="how"><b>탐구 질문</b> ${esc(i.title)}</p><ol class="qs">${qs(i,v,t).map(([k,q])=>`<li><span>${k}</span><div>${esc(q)}</div></li>`).join('')}</ol>${pickRow(i.title,v.sel.name,t.track)}</div></div>`).join(''):'<p class="empty">이 계열과 바로 이어지는 최근 이슈는 아직 정리되지 않았습니다. 다른 진로 탭을 눌러 보세요.</p>'}
+    </div>
+  </div>
+  ${v.exam.length?`<div class="exam"><h3>대학별 고사에서 이 과목 개념을 묻는 방식</h3><ul>${v.exam.map(e=>`<li>${e.type?`<b>${esc(e.type)}</b> · `:''}${esc(e.q)}</li>`).join('')}</ul></div>`:''}`;
+}
+
+function asText(){
+  const v=view();const t=v.tracks.find(x=>x.track===st.track);
+  let s=`[${v.sel.name} · 고${st.grade} · ${t.label}]\n\n■ 추천 방향\n관련 학과: ${t.depts.map(d=>d.name).join(', ')}\n`;
+  t.topics.slice(0,3).forEach((x,n)=>{s+=`${n+1}. ${x.t}\n   - 출발 단원: ${x.unit||'-'}\n   - 평가 관점: ${x.point}\n`});
+  s+='\n■ 시의성 질문 → 진로역량 질문\n';
+  t.issues.forEach(i=>{s+=`[${i.issue}] ${i.title}\n`;qs(i,v,t).forEach(([k,q])=>s+=`   (${k}) ${q}\n`)});
+  return s;
+}
+/* ---------- 개인화 · 선택 비율 · AI ---------- */
+const TR=[['인문','인문·어문'],['사회과학','사회과학'],['상경·경영','상경·경영'],['자연과학','자연과학'],['공학','공학'],['의약·보건','의약·보건'],['사범·교육','사범·교육'],['예체능','예체능'],['농생명·생활','농생명·생활'],['자율·융합','자율·융합']];
+const trLabel=t=>(TR.find(x=>x[0]===t)||[0,t])[1];
+let prof={track:'',dept:'',kw:'',subjects:[],picks:[]};
+let U=null,DBX=null,SM=null,uid=null,canWrite=false,shared=false,members=[];
+const keyOf=t=>{let h=5381;for(const c of t)h=((h<<5)+h+c.charCodeAt(0))|0;return 'k'+(h>>>0).toString(36)};
+
+function rateHTML(k,track){
+  if(!shared) return '<span class="rate">선택 비율은 로그인한 회원끼리 집계됩니다</span>';
+  const n=members.length;if(!n) return '<span class="rate">아직 집계된 회원이 없습니다</span>';
+  const c=members.filter(m=>(m.items||[]).includes(k)).length,p=Math.round(c/n*1000)/10;
+  const same=members.filter(m=>m.track===track),cs=same.filter(m=>(m.items||[]).includes(k)).length;
+  const ps=same.length?Math.round(cs/same.length*1000)/10:null;
+  return `<span class="rate"><span class="bar"><i style="width:${Math.min(100,p)}%"></i></span><span>회원 ${n}명 중 <b>${c}명 · ${p}%</b>${ps!==null?` · 같은 계열 <b>${ps}%</b>`:''}${n<10?' · 표본 적음':''}</span></span>`;
+}
+function pickRow(title,subj,track){const k=keyOf(title),on=prof.picks.some(p=>p.k===k);
+  return `<div class="pickrow">${rateHTML(k,track)}<button class="pick" data-k="${k}" data-t="${esc(title)}" data-s="${esc(subj)}" data-tr="${esc(track)}" aria-pressed="${on}">${on?'선택함':'이 주제 선택'}</button></div>`}
+
+function candidates(){
+  const kws=prof.kw.split(/[,\s]+/).map(x=>x.trim()).filter(x=>x.length>=2);
+  const out=[];
+  prof.subjects.forEach(s=>{const v=D.subjects[s];if(!v) return;
+    v.tracks.forEach(t=>{
+      if(prof.track&&t.track!==prof.track&&v.tracks.some(x=>x.track===prof.track)) return;
+      const tm=!prof.track||t.track===prof.track;
+      const dm=prof.dept&&t.depts.some(d=>d.name.includes(prof.dept)||prof.dept.includes(d.name));
+      const add=(x,kind)=>{const text=(x.t||x.title)+' '+(x.q||'')+' '+(x.unit||'')+' '+(x.issue||'')+' '+(x.how||'');
+        const hits=kws.filter(w=>text.includes(w));
+        let sc=(tm?4:0)+(dm?2:0)+hits.length*3+(x.g===st.grade?2:0)+(x.exp?0:1)+(kind==='issue'?1:0);
+        const why=[];if(tm&&prof.track)why.push('희망 계열 '+trLabel(t.track));if(dm)why.push(prof.dept+' 연계');hits.forEach(h=>why.push("관심 키워드 '"+h+"'"));if(x.g===st.grade)why.push('고'+st.grade+' 수준');if(kind==='issue')why.push('최근 이슈: '+x.issue);
+        out.push({title:x.t||x.title,subj:s,track:t.track,kind,sc,why,unit:x.unit||'',point:x.point||'',issue:x.issue||'',how:x.how||''})};
+      t.topics.forEach(x=>add(x,'topic'));t.issues.forEach(x=>add(x,'issue'))})});
+  const seen=new Set();return out.sort((a,b)=>b.sc-a.sc).filter(x=>!seen.has(x.title)&&seen.add(x.title));
+}
+
+function renderMe(){
+  document.getElementById('pTrack').value=prof.track;document.getElementById('pDept').value=prof.dept;document.getElementById('pKw').value=prof.kw;
+  document.getElementById('mySubj').innerHTML='<b>내 선택과목</b>'+(prof.subjects.length?prof.subjects.map(s=>`<span class="ms">${esc(s)}<button data-rm="${esc(s)}" aria-label="${esc(s)} 빼기">×</button></span>`).join(''):'<span class="who">아래 답안지에서 과목을 누른 뒤 「내 선택과목에 담기」를 눌러 주세요.</span>');
+}
+function renderRec(){
+  const list=candidates().slice(0,6);
+  document.getElementById('recSub').textContent=prof.subjects.length?`내 선택과목 ${prof.subjects.length}개 · ${prof.track?trLabel(prof.track):'계열 미정'} · 고${st.grade} 기준으로 골랐습니다.`:'선택과목과 희망 계열을 저장하면 맞춤 주제가 나옵니다.';
+  document.getElementById('recList').innerHTML=list.map(x=>`<div class="rc"><h4>${esc(x.title)}</h4><div class="meta"><span class="tag red">${esc(x.subj)}</span><span class="tag">${x.kind==='issue'?'시의성 주제':'교과 탐구'}</span></div><p class="why2">${esc(x.why.join(' · ')||'교과 연계 주제')}</p>${pickRow(x.title,x.subj,x.track)}</div>`).join('');
+  document.getElementById('aiBtn').hidden=!(SM&&prof.subjects.length);
+  const mine=prof.picks;
+  document.getElementById('mine').innerHTML=mine.length?`<h3>내가 고른 주제 ${mine.length}개</h3><ul>${mine.map(p=>`<li>${esc(p.t)} <span class="who">· ${esc(p.s)}</span></li>`).join('')}</ul>`:'';
+}
+function renderAll(){renderMe();renderRec();renderResult()}
+
+async function persist(){
+  if(DBX&&uid&&canWrite){
+    try{await DBX.doc('data/users/'+uid+'/profile').set(prof);
+      await DBX.doc('picks/'+uid).set({grade:st.grade,track:prof.track,items:prof.picks.map(p=>p.k)});
+      note('계정에 저장했습니다. 선택한 주제는 이름 없이 비율 집계에만 쓰입니다.');return}
+    catch(e){canWrite=false;note('이 링크 권한으로는 저장할 수 없어 이 기기에만 보관합니다. 공유 권한을 Contributor 이상으로 받아야 집계에 반영됩니다.')}}
+  try{localStorage.setItem('prof',JSON.stringify(prof))}catch(e){}
+  if(!DBX) note('로그인하지 않은 상태라 이 기기에만 보관합니다.');
+}
+function note(m){document.getElementById('saveNote').textContent=m}
+
+async function togglePick(b){
+  const k=b.dataset.k,i=prof.picks.findIndex(p=>p.k===k);
+  if(i>=0) prof.picks.splice(i,1); else { if(prof.picks.length>=10){toast('주제는 10개까지 고를 수 있습니다.');return}
+    prof.picks.push({k,t:b.dataset.t,s:b.dataset.s,tr:b.dataset.tr}); }
+  renderRec();renderResult();await persist();
+}
+
+async function runAI(){
+  const btn=document.getElementById('aiBtn'),out=document.getElementById('aiOut');
+  const cand=candidates().slice(0,14);if(!cand.length) return;
+  btn.disabled=true;btn.textContent='AI가 고르는 중…';out.innerHTML='';
+  const prompt=`당신은 고등학생 탐구 주제 컨설턴트입니다. 아래 학생 정보와 후보 주제 목록을 보고, 이 학생에게 가장 맞는 주제 3개를 고르세요.
+규칙: 반드시 후보 번호 안에서만 고릅니다. 제목은 학생의 관심 키워드가 드러나게 고등학생 수준으로 조금 다듬되 원래 탐구 대상은 바꾸지 않습니다. 실험 기자재가 필요한 방향으로 바꾸지 않습니다. 모든 문장은 '~니다'로 끝나는 정중한 설명체로 씁니다. 과장된 수식어를 쓰지 않습니다.
+학생: 고${st.grade}, 희망 계열 ${prof.track?trLabel(prof.track):'미정'}, 희망 학과 ${prof.dept||'미정'}, 관심 키워드 ${prof.kw||'없음'}, 선택과목 ${prof.subjects.join(', ')}
+후보:
+${cand.map((c,i)=>`${i}. [${c.subj}/${c.kind==='issue'?'시의성':'교과'}] ${c.title}${c.unit?' (단원: '+c.unit+')':''}${c.issue?' (이슈: '+c.issue+')':''}`).join('\n')}
+JSON만 출력합니다: {"picks":[{"i":후보번호,"title":"다듬은 제목","reason":"이 학생에게 맞는 이유 2문장","question":"이 주제로 진로역량을 점검하는 질문 1개"}]}`;
+  try{const r=await SM.json(prompt,{modelTier:'default'});
+    const picks=(r&&r.picks||[]).filter(p=>Number.isInteger(p.i)&&cand[p.i]).slice(0,3);
+    out.innerHTML=picks.length?`<div class="reclist" style="margin-bottom:14px">${picks.map(p=>{const c=cand[p.i];return `<div class="rc ai"><span class="lab">AI 맞춤</span><h4>${esc(p.title)}</h4><div class="meta"><span class="tag red">${esc(c.subj)}</span><span class="tag orig">원래 주제: ${esc(c.title)}</span></div><p class="why2">${esc(p.reason)}</p><dl><dt>진로역량 질문</dt><dd>${esc(p.question)}</dd></dl>${pickRow(c.title,c.subj,c.track)}</div>`}).join('')}</div>`:'<p class="empty">AI 추천을 만들지 못했습니다. 잠시 뒤 다시 눌러 주세요.</p>';
+  }catch(e){out.innerHTML=`<p class="empty">${e&&e.code==='rate_limited'?'요청이 많아 잠시 뒤에 다시 시도해 주세요.':e&&e.code==='not_granted'?'AI 사용이 허용되지 않아 규칙 기반 추천만 보여 드립니다.':'AI 추천을 불러오지 못했습니다. 잠시 뒤 다시 눌러 주세요.'}</p>`;if(e&&e.code==='not_granted')btn.hidden=true}
+  btn.disabled=false;btn.textContent='AI 맞춤 추천 다시 받기';
+}
+
+async function initAccount(){
+  try{const p=JSON.parse(localStorage.getItem('prof')||'null');if(p)prof=Object.assign(prof,p)}catch(e){}
+  renderAll();
+  const use=window.claude&&window.claude.use;
+  if(!use){document.getElementById('who').textContent='로그인 정보 없음 · 이 기기에만 저장';return}
+  [U,DBX,SM]=await Promise.all([claude.use('user'),claude.use('db'),claude.use('sample')].map(p=>p.catch(()=>null)));
+  if(U){try{uid=await U.id();const me=await U.me();document.getElementById('who').textContent=(me&&me.name?me.name+' 님':'로그인됨')+' · 계정별로 저장됩니다'}catch(e){}
+    try{const w=await U.can('data.write');canWrite=w!==false}catch(e){canWrite=true}}
+  else document.getElementById('who').textContent='로그인 정보 없음 · 이 기기에만 저장';
+  if(DBX&&uid){
+    try{const d=await DBX.doc('data/users/'+uid+'/profile').get();if(d.exists)prof=Object.assign(prof,d.data())}catch(e){}
+    shared=true;
+    const timer=setTimeout(()=>note('회원 집계를 아직 불러오지 못했습니다.'),10000);
+    DBX.collection('picks').onSnapshot(snap=>{clearTimeout(timer);members=snap.docs.filter(d=>d.exists).map(d=>d.data());renderRec();renderResult()},
+      ()=>{clearTimeout(timer);shared=false;renderRec();renderResult()});
+  }
+  renderAll();
+}
+
+function toast(m){const e=document.getElementById('toast');e.textContent=m;e.style.opacity=1;setTimeout(()=>e.style.opacity=0,1600)}
+
+function setGrade(g){st.grade=g;try{localStorage.setItem('gr',g)}catch(e){}
+  document.getElementById('g2').setAttribute('aria-pressed',g===2);document.getElementById('g3').setAttribute('aria-pressed',g===3);renderBoard();renderResult();if(D&&document.getElementById('recList'))renderRec()}
+
+document.getElementById('g2').onclick=()=>setGrade(2);
+document.getElementById('g3').onclick=()=>setGrade(3);
+document.getElementById('q').oninput=e=>{st.q=e.target.value.trim();renderBoard()};
+document.getElementById('groups').onclick=e=>{const b=e.target.closest('.chip');if(!b) return;st.key=b.dataset.k;st.track=null;renderBoard();renderResult();
+  document.getElementById('res').scrollIntoView({behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'})};
+document.getElementById('out').onclick=e=>{const tb=e.target.closest('.tab');if(tb){st.track=tb.dataset.t;renderResult();return}
+  const pk=e.target.closest('.pick');if(pk){togglePick(pk);return}
+  if(e.target.id==='addSubj'){const s=st.key,i=prof.subjects.indexOf(s);if(i>=0)prof.subjects.splice(i,1);else prof.subjects.push(s);renderAll();persist();return}
+  if(e.target.id==='copy'){navigator.clipboard.writeText(asText()).then(()=>toast('결과를 복사했습니다.'),()=>toast('복사가 막혀 있습니다. 직접 선택해 복사해 주세요.'))}};
+
+document.getElementById('pTrack').innerHTML='<option value="">계열 선택</option>'+TR.map(([k,l])=>`<option value="${k}">${l}</option>`).join('');
+document.getElementById('pf').onsubmit=e=>{e.preventDefault();prof.track=document.getElementById('pTrack').value;prof.dept=document.getElementById('pDept').value.trim().slice(0,30);prof.kw=document.getElementById('pKw').value.trim().slice(0,60);
+  if(prof.track)st.track=prof.track;renderAll();persist()};
+document.getElementById('mySubj').onclick=e=>{const b=e.target.closest('[data-rm]');if(!b)return;prof.subjects=prof.subjects.filter(s=>s!==b.dataset.rm);renderAll();persist()};
+document.getElementById('recList').onclick=e=>{const pk=e.target.closest('.pick');if(pk)togglePick(pk)};
+document.getElementById('aiOut').onclick=e=>{const pk=e.target.closest('.pick');if(pk)togglePick(pk)};
+document.getElementById('aiBtn').onclick=runAI;
+fetch('data.json').then(r=>r.json()).then(d=>{D=d;
+  setGrade(st.grade);st.key='확률과 통계';if(prof.track)st.track=prof.track;initAccount()})
+.catch(()=>{document.getElementById('out').innerHTML='<p class="empty">과목 데이터를 불러오지 못했습니다. 새로고침해 주세요.</p>'});
+}
+</script>
+</body>
+</html>
