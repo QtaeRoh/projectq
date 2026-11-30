@@ -375,7 +375,7 @@ export default function Explorer() {
             {done2 && !recs.length && !ai.picks.length && !ai.loading && (
               <div className="guide">
                 <b>지금 담은 과목의 추천 주제가 모두 나갔습니다</b>
-                <p>「AI 맞춤 추천 받기」를 누르면 최근 이슈와 교과 단원을 조합한 새 주제를 만들어 드립니다.</p>
+                <p>「AI 맞춤 추천 받기」를 누르면 최근 이슈와 교과 단원에 맞춘 주제를 더 받아 볼 수 있습니다.</p>
               </div>
             )}
             {!done2 && (
@@ -397,13 +397,13 @@ export default function Explorer() {
               </div>
             )}
             {ai.picks.length > 0 && (
-              <p className="hint top">AI가 내준 주제는 다른 회원에게 다시 추천되지 않습니다. 새로 조합한 주제는 설계 전에 자료가 실제로 있는지 먼저 확인해 보세요.</p>
+              <p className="hint top">여기 나온 주제는 다른 회원에게 다시 추천되지 않습니다. 설계에 들어가기 전에 자료가 실제로 있는지 먼저 확인해 보세요.</p>
             )}
             {ai.picks.length > 0 && (
               <div className="reclist">
                 {ai.picks.map((p) => (
                   <div className="rc ai" key={p.base.title}>
-                    <span className="lab">{p.fresh ? "AI가 새로 조합한 주제" : "AI 맞춤"}</span>
+                    <span className="lab"><span aria-hidden="true">👍</span> 추천</span>
                     <h4>{p.title}</h4>
                     <div className="meta">
                       <span className="tag red">{p.base.subj}</span>
