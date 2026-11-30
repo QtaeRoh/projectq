@@ -18,4 +18,4 @@ npm run dev
 ## 배포 (Vercel)
 GitHub 저장소를 Vercel에 연결하고 `.env.example`의 변수를 모두 등록하면 됩니다.
 
-문서: `CLAUDE.md`(작업 지침), `docs/BUSINESS.md`(요금·예산), `docs/ROADMAP.md`(다음 작업)
+문서: `AGENTS.md`(Claude Code·Codex 공통 작업 지침), `docs/BUSINESS.md`(요금·예산), `docs/ROADMAP.md`(다음 작업)
