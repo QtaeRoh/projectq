@@ -4,11 +4,14 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { getAdmin, userFromRequest } from "@/lib/supabase/admin";
 import { limitsFor, recommendModelFor, type PlanId, type PriceTier } from "@/lib/plans";
-import { buildCandidates, recommendPrompt } from "@/lib/recommend";
+import { buildCandidates, buildIngredients, recommendPrompt, type Candidate } from "@/lib/recommend";
 import { costUsd } from "@/lib/pricing";
-import type { Profile, SubjectsFile } from "@/lib/types";
+import { topicKey, type Profile, type SubjectsFile } from "@/lib/types";
 
 export const runtime = "nodejs";
+
+const WANT = 3; // 한 번에 내주는 주제 수
+const FRESH_SPARE = 2; // 겹침 검사에서 떨어질 것을 대비해 더 받아 두는 새 주제 수
 
 let cache: SubjectsFile | null = null;
 async function loadData(): Promise<SubjectsFile> {
@@ -19,26 +22,57 @@ async function loadData(): Promise<SubjectsFile> {
   return cache;
 }
 
-// 응답 형식을 고정합니다(구조화 출력). 번호는 후보 목록의 번호입니다.
-const PICKS_SCHEMA = {
+type Admin = ReturnType<typeof getAdmin>;
+
+// 흔한 소재 낱말(서버 전용 표). 10분 동안 기억해 둡니다.
+let kwCache: { at: number; list: { k: string; band: number }[] } | null = null;
+async function loadKeywords(admin: Admin) {
+  if (kwCache && Date.now() - kwCache.at < 600_000) return kwCache.list;
+  const { data } = await admin.from("sat_keywords").select("keyword,band").limit(2000);
+  const list = (data ?? []).map((r) => ({ k: String(r.keyword).replace(/\s+/g, "").toLowerCase(), band: Number(r.band) }));
+  kwCache = { at: Date.now(), list };
+  return list;
+}
+// 겹침 검사: 제목에 들어 있는 낱말 가운데 가장 흔한 단계를 돌려줍니다(0 드묾 · 1 보통 · 2 흔함)
+function overlapOf(title: string, kws: { k: string; band: number }[]): 0 | 1 | 2 {
+  const t = title.replace(/\s+/g, "").toLowerCase();
+  let band = 0;
+  for (const w of kws) if (w.band > band && t.includes(w.k)) band = w.band;
+  return band as 0 | 1 | 2;
+}
+
+// 이미 추천되었거나 누군가 고른 주제 키
+async function claimedKeys(admin: Admin, keys: string[]) {
+  if (!keys.length) return new Set<string>();
+  const { data } = await admin.from("topic_claims").select("topic_key").in("topic_key", keys);
+  return new Set((data ?? []).map((r) => r.topic_key as string));
+}
+
+// 응답 형식을 고정합니다(구조화 출력). 번호는 프롬프트에 준 목록의 번호입니다.
+const text = { type: "string" };
+const SCHEMA = {
   type: "object",
   properties: {
     picks: {
       type: "array",
       items: {
         type: "object",
-        properties: {
-          i: { type: "integer" },
-          title: { type: "string" },
-          reason: { type: "string" },
-          question: { type: "string" },
-        },
+        properties: { i: { type: "integer" }, title: text, reason: text, question: text },
         required: ["i", "title", "reason", "question"],
         additionalProperties: false,
       },
     },
+    fresh: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: { issue: { type: "integer" }, unit: { type: "integer" }, title: text, reason: text, question: text },
+        required: ["issue", "unit", "title", "reason", "question"],
+        additionalProperties: false,
+      },
+    },
   },
-  required: ["picks"],
+  required: ["picks", "fresh"],
   additionalProperties: false,
 };
 
@@ -46,6 +80,16 @@ function monthStart() {
   // 한국 시간 기준 이번 달 1일 0시
   const now = new Date(Date.now() + 9 * 3600_000);
   return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1) - 9 * 3600_000).toISOString();
+}
+
+interface Out {
+  title: string;
+  reason: string;
+  question: string;
+  fresh: boolean;
+  issue?: string;
+  unit?: string;
+  base: { title: string; subj: string; track: string; sat?: 0 | 1 | 2 };
 }
 
 export async function POST(req: Request) {
@@ -78,8 +122,24 @@ export async function POST(req: Request) {
   }
 
   const p = profile as Profile;
-  const cand = buildCandidates(await loadData(), p).slice(0, 14);
-  if (!cand.length) return NextResponse.json({ error: "선택과목을 먼저 담아 주세요." }, { status: 400 });
+  if (!p.subjects.length) return NextResponse.json({ error: "선택과목을 먼저 담아 주세요." }, { status: 400 });
+  const data = await loadData();
+
+  // 1) 겹침 검사: 흔한 소재는 추천 후보에서 뺍니다.
+  // 2) 전체 회원 통틀어 한 번만: 이미 추천되었거나 누군가 고른 주제도 뺍니다.
+  const pool = buildCandidates(data, p).filter((c) => c.sat !== 2).slice(0, 60);
+  const taken = await claimedKeys(admin, pool.map((c) => topicKey(c.title)));
+  const cand: Candidate[] = pool.filter((c) => !taken.has(topicKey(c.title))).slice(0, 14);
+
+  // 3) 남은 후보가 모자라면 시의성 이슈 × 교과 단원 × 학생 진로를 조합해 새 주제를 만듭니다.
+  //    후보가 넉넉해도 한 개는 새로 조합해 목록이 계속 새로워지게 합니다.
+  const ing = buildIngredients(data, p);
+  const canFresh = ing.issues.length > 0 && ing.units.length > 0;
+  const nPick = Math.min(cand.length, canFresh ? WANT - 1 : WANT);
+  const nFresh = canFresh ? WANT - nPick : 0;
+  if (nPick + nFresh === 0) {
+    return NextResponse.json({ error: "지금 담은 과목으로는 새로 추천할 주제가 없습니다. 과목이나 관심 키워드를 바꿔 보세요.", used, limit }, { status: 409 });
+  }
 
   const model = recommendModelFor(plan, tier);
   const client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
@@ -90,11 +150,8 @@ export async function POST(req: Request) {
       // 두 모델 모두 생각(thinking)이 기본으로 켜져 있고 그 토큰도 max_tokens에 들어갑니다.
       // 한도를 낮게 잡으면 답을 쓰기 전에 잘리므로 넉넉히 두고, 비용은 effort로 조절합니다.
       max_tokens: 16000,
-      output_config: {
-        effort: "low", // 후보 안에서 3개를 고르는 단순 작업
-        format: { type: "json_schema", schema: PICKS_SCHEMA },
-      },
-      messages: [{ role: "user", content: recommendPrompt(p, cand) }],
+      output_config: { effort: "low", format: { type: "json_schema", schema: SCHEMA } },
+      messages: [{ role: "user", content: recommendPrompt(p, cand, ing, nPick, nFresh ? nFresh + FRESH_SPARE : 0) }],
     });
   } catch (e) {
     // 호출 자체가 실패하면 비용이 생기지 않으므로 기록하지 않습니다.
@@ -108,19 +165,56 @@ export async function POST(req: Request) {
     throw e;
   }
 
-  let picks: { i: number; title: string; reason: string; question: string }[] = [];
+  const out: Out[] = [];
   // 잘리거나(max_tokens) 거절된(refusal) 응답은 JSON이 온전하지 않을 수 있어 읽지 않습니다.
   if (res.stop_reason === "end_turn") {
-    const text = res.content.map((b) => (b.type === "text" ? b.text : "")).join("");
     try {
-      const json = JSON.parse(text);
-      picks = (json.picks ?? []).filter((x: { i: unknown }) => Number.isInteger(x.i) && cand[x.i as number]).slice(0, 3);
+      const json = JSON.parse(res.content.map((b) => (b.type === "text" ? b.text : "")).join(""));
+      const seen = new Set<string>();
+      // 후보에서 고른 주제: 번호가 후보 안에 있는 것만 받습니다.
+      for (const x of (json.picks ?? []) as { i: number; title: string; reason: string; question: string }[]) {
+        const c = Number.isInteger(x.i) ? cand[x.i] : undefined;
+        if (!c || seen.has(c.title) || out.length >= nPick) continue;
+        seen.add(c.title);
+        out.push({ title: String(x.title || c.title).slice(0, 90), reason: x.reason, question: x.question, fresh: false, base: { title: c.title, subj: c.subj, track: c.track, sat: c.sat } });
+      }
+      // 새로 조합한 주제: 재료 번호가 맞고, 겹침 검사를 통과하고, 아직 아무에게도 추천되지 않은 것만 받습니다.
+      const kws = nFresh ? await loadKeywords(admin) : [];
+      const fresh = ((json.fresh ?? []) as { issue: number; unit: number; title: string; reason: string; question: string }[])
+        .map((x) => ({ ...x, title: String(x.title ?? "").replace(/\s+/g, " ").trim() }))
+        .filter((x) => ing.issues[x.issue] && ing.units[x.unit] && x.title.length >= 10 && x.title.length <= 80 && !seen.has(x.title));
+      const freshTaken = await claimedKeys(admin, fresh.map((x) => topicKey(x.title)));
+      let got = 0;
+      for (const x of fresh) {
+        if (got >= nFresh) break;
+        const sat = overlapOf(x.title, kws);
+        if (sat === 2 || freshTaken.has(topicKey(x.title)) || seen.has(x.title)) continue;
+        seen.add(x.title);
+        got++;
+        const u = ing.units[x.unit];
+        out.push({ title: x.title, reason: x.reason, question: x.question, fresh: true, issue: ing.issues[x.issue].issue, unit: u.unit, base: { title: x.title, subj: u.subj, track: p.track || ing.issues[x.issue].track, sat } });
+      }
     } catch {
-      picks = [];
+      out.length = 0;
     }
   }
-  const ok = picks.length > 0;
-  if (!ok) console.error("AI 추천 결과 없음", { model, stop_reason: res.stop_reason, output_tokens: res.usage.output_tokens });
+
+  // 추천 이력에 올립니다. 같은 순간 다른 회원에게 먼저 추천된 주제는 여기서 걸러집니다.
+  let final: Out[] = [];
+  if (out.length) {
+    const { data: claimed, error } = await admin
+      .from("topic_claims")
+      .upsert(
+        out.map((o) => ({ topic_key: topicKey(o.base.title), title: o.base.title, subject: o.base.subj, track: o.base.track, source: o.fresh ? "ai_new" : "ai", user_id: user.id })),
+        { onConflict: "topic_key", ignoreDuplicates: true },
+      )
+      .select("topic_key");
+    if (error) console.error("추천 이력 기록 실패", error.message);
+    const ok = new Set((claimed ?? []).map((r) => r.topic_key as string));
+    final = out.filter((o) => ok.has(topicKey(o.base.title)));
+  }
+  const ok = final.length > 0;
+  if (!ok) console.error("AI 추천 결과 없음", { model, stop_reason: res.stop_reason, output_tokens: res.usage.output_tokens, parsed: out.length });
 
   // 결과를 주지 못한 호출도 원가 추적을 위해 기록하되, 월 한도에서는 빼지 않습니다.
   const u = res.usage;
@@ -142,9 +236,5 @@ export async function POST(req: Request) {
     );
   }
 
-  return NextResponse.json({
-    picks: picks.map((x) => ({ ...x, base: cand[x.i] })),
-    used: used + 1,
-    limit,
-  });
+  return NextResponse.json({ picks: final, used: used + 1, limit });
 }
