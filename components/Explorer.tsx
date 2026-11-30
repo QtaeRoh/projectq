@@ -15,10 +15,21 @@ const STAGES = ["문제제기", "설계", "실행", "분석", "해석", "성찰"
 
 // 6단계 탐구 설계 문장을 단계별로 나눕니다
 function stages(design: string): [string, string][] {
+  // 형식 1: "문제제기: … 설계: …"
   const parts = design.split(new RegExp(`(${STAGES.join("|")}):`)).map((x) => x.trim());
   const out: [string, string][] = [];
   for (let i = 1; i < parts.length - 1; i += 2) if (parts[i + 1]) out.push([parts[i], parts[i + 1]]);
-  return out;
+  if (out.length >= 3) return out;
+  // 형식 2: "…에서 출발한다(문제제기). …을 만든다(설계)."
+  const tail: [string, string][] = [];
+  for (const m of design.matchAll(/([^()]+?)\((문제제기|설계|실행|분석|해석|성찰)\)\.?/g)) {
+    const text = m[1].replace(/^[\s.]+/, "").trim();
+    if (text) tail.push([m[2], /[.다]$/.test(text) ? text.replace(/([^.])$/, "$1.") : text]);
+  }
+  if (tail.length >= 3) return tail;
+  // 형식 3: 단계 표시가 없는 줄글 → 문장 순서대로 번호를 붙입니다
+  const sentences = design.split(/(?<=다\.)\s+/).map((x) => x.trim()).filter(Boolean);
+  return sentences.length >= 3 ? sentences.map((x, i) => [`${i + 1}단계`, x] as [string, string]) : out;
 }
 
 // 설계 코칭: 설계의 뼈대와 자료 찾는 길까지 안내합니다. 보고서 문장은 써 주지 않습니다.
@@ -62,7 +73,8 @@ export default function Explorer() {
   const [picks, setPicks] = useState<Pick[]>([]);
   const [rates, setRates] = useState<Record<string, Rate>>({});
   const [q, setQ] = useState("");
-  const [subject, setSubject] = useState("확률과 통계");
+  // 과목 자세히 보기: 직접 고르기 전에는 내가 담은 첫 과목을 보여 줍니다
+  const [subjectSel, setSubject] = useState<string | null>(null);
   const [track, setTrack] = useState<string | null>(null);
   const [note, setNote] = useState("");
   const [ai, setAi] = useState<{ loading: boolean; picks: AiPick[]; msg: string }>({ loading: false, picks: [], msg: "" });
@@ -157,6 +169,13 @@ export default function Explorer() {
     }
   }
 
+  // 자세히 볼 과목: 직접 고른 과목 → 담은 과목 가운데 탐구 자료가 있는 첫 과목 → 담은 첫 과목 → 기본 과목
+  const subject =
+    subjectSel ??
+    profile.subjects.find((s) => data?.subjects[s]?.tracks.some((t) => t.topics.length)) ??
+    profile.subjects.find((s) => data?.subjects[s]) ??
+    "확률과 통계";
+
   // 과목 상세
   const view = useMemo(() => {
     const v = data?.subjects[subject];
@@ -183,7 +202,16 @@ export default function Explorer() {
       live = false;
     };
   }, [sb, poolKeys, session, ai.picks]);
-  const recs = useMemo(() => pool.filter((c) => !claimed.has(topicKey(c.title))).slice(0, 6), [pool, claimed]);
+  // 내가 이미 AI 추천으로 받은 주제도 아래 목록에서 뺍니다(위 「받은 추천」에 있으므로)
+  const recs = useMemo(
+    () => pool.filter((c) => !claimed.has(topicKey(c.title)) && !ai.picks.some((p) => p.base.title === c.title)).slice(0, 6),
+    [pool, claimed, ai.picks],
+  );
+  // 담은 과목에 탐구 자료가 아예 없는 경우(일부 제2외국어·교양 과목)
+  const noData = useMemo(
+    () => !!data && profile.subjects.length > 0 && profile.subjects.every((s) => !data.subjects[s]?.tracks.some((t) => t.topics.length || t.issues.length)),
+    [data, profile.subjects],
+  );
 
   // 화면에 보이는 주제들의 선택 비율
   const visibleKeys = useMemo(() => {
@@ -403,12 +431,18 @@ export default function Explorer() {
                   {done2 ? `내 선택과목 ${profile.subjects.length}개 · ${profile.track ? trackLabel(profile.track) : "계열 미정"} · 고${profile.grade} 기준으로 골랐습니다. 흔한 소재와 이미 다른 회원에게 추천된 주제는 빼고 보여 줍니다.` : "선택과목을 담으면 맞춤 주제가 나옵니다."}
                 </div>
               </div>
-              {done2 && (
+              {done2 && !noData && (
                 <button className="aibtn" onClick={runAi} disabled={ai.loading}>{ai.loading ? "AI가 고르는 중…" : "AI 맞춤 추천 받기"}</button>
               )}
             </div>
 
-            {done2 && !recs.length && !ai.picks.length && !ai.loading && (
+            {noData && (
+              <div className="guide">
+                <b>담은 과목에는 아직 탐구 자료가 없습니다</b>
+                <p>지금 담은 과목은 자료를 준비하는 중입니다. 함께 듣는 다른 과목(국어·수학·사회·과학 등)을 담으면 그 과목의 주제를 추천해 드립니다.</p>
+              </div>
+            )}
+            {done2 && !noData && !recs.length && !ai.picks.length && !ai.loading && (
               <div className="guide">
                 <b>지금 담은 과목의 추천 주제가 모두 나갔습니다</b>
                 <p>「AI 맞춤 추천 받기」를 누르면 최근 이슈와 교과 단원에 맞춘 주제를 더 받아 볼 수 있습니다.</p>

@@ -351,3 +351,8 @@ footer { color: var(--soft); font-size: 13px; }
 button.tag { background: transparent; font: inherit; font-size: 13px; min-height: 28px; text-decoration: underline; }
 .pickview { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; font-size: 14px; font-weight: 700; color: var(--pen); }
 .pickview select { font-size: 16px; min-height: 44px; border: 1.5px solid var(--line); border-radius: 8px; padding: 0 10px; background: var(--card); color: var(--ink); max-width: 100%; }
+
+/* 시뮬레이션에서 찾은 보완 */
+.morebtn { display: block; width: 100%; margin-top: 4px; background: var(--card); }
+.brand { display: inline-flex; align-items: center; min-height: 40px; }
+.flowlink { display: inline-flex; align-items: center; min-height: 44px; }
