@@ -50,13 +50,64 @@ export function buildCandidates(data: SubjectsFile, p: Profile): Candidate[] {
     .filter((x) => (seen.has(x.title) ? false : (seen.add(x.title), true)));
 }
 
-export function recommendPrompt(p: Profile, cand: Candidate[]): string {
-  return `당신은 고등학생 탐구 주제 컨설턴트입니다. 아래 학생 정보와 후보 주제 목록을 보고, 이 학생에게 가장 맞는 주제 3개를 고르세요.
-규칙: 반드시 후보 번호 안에서만 고릅니다. 제목은 학생의 관심 키워드가 드러나게 고등학생 수준으로 조금 다듬되 원래 탐구 대상은 바꾸지 않습니다. 실험 기자재가 필요한 방향으로 바꾸지 않습니다. 모든 문장은 '~니다'로 끝나는 정중한 설명체로 씁니다. 과장된 수식어를 쓰지 않습니다. '흔한 소재'로 표시된 후보는 다른 후보가 뚜렷이 못할 때만 고르고, 고른다면 이유에 어떤 점을 달리 보면 좋은지 적습니다. 보고서나 생활기록부에 들어갈 문장을 대신 써 주지 않습니다. 이유와 질문만 씁니다.
-학생: 고${p.grade}, 희망 계열 ${p.track ? trackLabel(p.track) : "미정"}, 희망 학과 ${p.dept || "미정"}, 관심 키워드 ${p.keywords || "없음"}, 선택과목 ${p.subjects.join(", ")}
+// 새 주제를 조합할 재료: 학생의 과목·계열에 걸리는 시의성 이슈와 교과 단원
+export interface Ingredients {
+  issues: { issue: string; why: string; subj: string; track: string }[];
+  units: { subj: string; unit: string }[];
+}
+
+export function buildIngredients(data: SubjectsFile, p: Profile): Ingredients {
+  const issues: Ingredients["issues"] = [];
+  const units: Ingredients["units"] = [];
+  const seenI = new Set<string>();
+  const seenU = new Set<string>();
+  for (const s of p.subjects) {
+    const v = data.subjects[s];
+    if (!v) continue;
+    const hasTrack = v.tracks.some((t) => t.track === p.track);
+    for (const t of v.tracks) {
+      if (p.track && hasTrack && t.track !== p.track) continue;
+      for (const x of t.issues) {
+        if (seenI.has(x.issue)) continue;
+        seenI.add(x.issue);
+        issues.push({ issue: x.issue, why: x.why, subj: s, track: t.track });
+      }
+      for (const x of t.topics) {
+        // 교과서·출판사 표기는 빼고 단원만 남깁니다
+        const unit = x.unit.replace(/\(.*?\)/g, "").trim();
+        const key = `${s}|${unit}`;
+        if (!unit || seenU.has(key)) continue;
+        seenU.add(key);
+        units.push({ subj: s, unit });
+      }
+    }
+  }
+  return { issues: issues.slice(0, 12), units: units.slice(0, 16) };
+}
+
+// nPick개는 후보에서 고르고, nFresh개는 재료를 조합해 새로 만듭니다.
+export function recommendPrompt(p: Profile, cand: Candidate[], ing: Ingredients, nPick: number, nFresh: number): string {
+  const student = `학생: 고${p.grade}, 희망 계열 ${p.track ? trackLabel(p.track) : "미정"}, 희망 학과 ${p.dept || "미정"}, 관심 키워드 ${p.keywords || "없음"}, 선택과목 ${p.subjects.join(", ")}`;
+  const parts = [
+    `당신은 고등학생 탐구 주제 컨설턴트입니다. 아래 학생에게 맞는 탐구 주제를 정합니다.
+공통 규칙: 모든 문장은 '~니다'로 끝나는 정중한 설명체로 씁니다. 과장된 수식어를 쓰지 않습니다. 고등학생이 학교 수업과 공개 자료로 할 수 있는 범위를 넘지 않습니다. 실험 기자재가 꼭 필요한 주제로 만들지 않습니다. 보고서나 생활기록부에 들어갈 문장을 대신 써 주지 않습니다. 이유(2문장)와 진로역량을 점검하는 질문(1개)만 씁니다.
+${student}`,
+  ];
+  if (nPick > 0) {
+    parts.push(`[고르기] 아래 후보에서 이 학생에게 가장 맞는 주제를 ${nPick}개 고릅니다. 반드시 후보 번호 안에서만 고릅니다. 제목은 학생의 관심 키워드가 드러나게 조금 다듬되 원래 탐구 대상은 바꾸지 않습니다.
 후보:
 ${cand
-  .map((c, i) => `${i}. [${c.subj}/${c.kind === "issue" ? "시의성" : "교과"}] ${c.title}${c.unit ? " (단원: " + c.unit + ")" : ""}${c.issue ? " (이슈: " + c.issue + ")" : ""}${c.sat === 2 ? " (흔한 소재)" : ""}`)
-  .join("\n")}
-JSON만 출력합니다: {"picks":[{"i":후보번호,"title":"다듬은 제목","reason":"이 학생에게 맞는 이유 2문장","question":"이 주제로 진로역량을 점검하는 질문 1개"}]}`;
+  .map((c, i) => `${i}. [${c.subj}/${c.kind === "issue" ? "시의성" : "교과"}] ${c.title}${c.unit ? " (단원: " + c.unit + ")" : ""}${c.issue ? " (이슈: " + c.issue + ")" : ""}`)
+  .join("\n")}`);
+  }
+  if (nFresh > 0) {
+    parts.push(`[새로 만들기] 아래 이슈 하나와 단원 하나를 골라 이 학생의 희망 학과와 이어지는 새 탐구 주제를 ${nFresh}개 만듭니다. 서로 다른 이슈나 단원을 씁니다.
+새 주제 규칙: 제목은 80자 이내로, 무엇을 무엇으로 확인하는지가 드러나게 씁니다(예: "~가 ~에 미치는 영향을 ~ 자료로 비교"). 이슈 설명에 적힌 사실만 쓰고, 통계 수치·기관·논문·책 이름을 지어내지 않습니다. 누구나 쓰는 넓은 낱말(인공지능, 기후변화, 빅데이터 같은 말)만으로 된 제목을 피하고 대상과 범위를 좁힙니다. 위 후보와 같은 주제를 다시 만들지 않습니다.
+이슈:
+${ing.issues.map((x, i) => `${i}. ${x.issue}${x.why ? " — " + x.why : ""}`).join("\n")}
+단원:
+${ing.units.map((x, i) => `${i}. [${x.subj}] ${x.unit}`).join("\n")}`);
+  }
+  parts.push(`JSON만 출력합니다. picks에는 고른 주제 ${nPick}개(i는 후보 번호), fresh에는 새로 만든 주제 ${nFresh}개(issue는 이슈 번호, unit은 단원 번호)를 넣습니다. 해당이 없으면 빈 배열로 둡니다.`);
+  return parts.join("\n\n");
 }

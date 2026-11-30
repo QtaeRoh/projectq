@@ -336,6 +336,17 @@ for name in sizes:
 if leaks:
     sys.exit("내부 값이 결과 파일에 들어갔습니다. 저장한 파일을 배포하지 마세요: " + ", ".join(leaks))
 
+# ---------- 흔한 소재 낱말 (서버 전용: 저장소·public 에 올리지 않고 DB의 sat_keywords 에 넣습니다) ----------
+kw_rows = q('select "포화 키워드", max("포화도(명)") from topics where "포화 키워드" is not null group by 1')
+kw = [(k.strip(), 2 if n >= 15 else 1) for k, n in kw_rows if k and n is not None and n >= 6 and len(k.strip()) >= 2]
+sql_dir = os.path.join(ROOT, ".tools", "out")
+os.makedirs(sql_dir, exist_ok=True)
+with open(os.path.join(sql_dir, "sat_keywords.sql"), "w", encoding="utf-8", newline="\n") as f:
+    f.write("delete from public.sat_keywords;\ninsert into public.sat_keywords (keyword, band) values\n")
+    f.write(",\n".join("('%s', %d)" % (k.replace("'", "''"), b) for k, b in sorted(kw)))
+    f.write("\non conflict (keyword) do update set band = excluded.band;\n")
+print("흔한 소재 낱말:", len(kw), "(.tools/out/sat_keywords.sql — Supabase에 따로 적용)")
+
 # ---------- 보고 ----------
 print("자료 기준:", meta["version"], meta["asOf"])
 print("과목:", len(out_subj), " 탐구 방향:", n_topics, " 시의성 이슈:", meta["issues"], " 학과:", len(g_depts), " 3개년 흐름:", len(flows))

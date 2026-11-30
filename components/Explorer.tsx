@@ -9,7 +9,7 @@ import { OVERLAP, TRACKS, topicKey, trackLabel, type DataMeta, type Issue, type 
 
 const ORDER = ["국어", "수학", "영어", "사회", "과학", "기술·가정/정보", "교양", "예술", "체육", "제2외국어/한문"];
 interface Rate { picked: number; members: number; same_track_picked: number; same_track_members: number }
-interface AiPick { title: string; reason: string; question: string; base: { title: string; subj: string; track: string; sat?: 0 | 1 | 2 } }
+interface AiPick { title: string; reason: string; question: string; fresh?: boolean; issue?: string; unit?: string; base: { title: string; subj: string; track: string; sat?: 0 | 1 | 2 } }
 
 const STAGES = ["문제제기", "설계", "실행", "분석", "해석", "성찰"];
 
@@ -152,7 +152,24 @@ export default function Explorer() {
     return { v, tracks, cur };
   }, [data, subject, track, profile.grade, profile.track]);
 
-  const recs = useMemo(() => (data && profile.subjects.length ? buildCandidates(data, profile).slice(0, 6) : []), [data, profile]);
+  // 추천 목록은 겹침 검사를 거칩니다: 흔한 소재를 빼고, 다른 회원에게 이미 추천되었거나 다른 회원이 고른 주제도 뺍니다
+  const pool = useMemo(
+    () => (data && profile.subjects.length ? buildCandidates(data, profile).filter((c) => c.sat !== 2).slice(0, 30) : []),
+    [data, profile],
+  );
+  const [claimed, setClaimed] = useState<Set<string>>(new Set());
+  const poolKeys = useMemo(() => pool.map((c) => topicKey(c.title)).join(","), [pool]);
+  useEffect(() => {
+    if (!sb || !poolKeys) return;
+    let live = true;
+    sb.rpc("claimed_by_others", { keys: poolKeys.split(",") }).then(({ data }) => {
+      if (live && data) setClaimed(new Set(data as string[]));
+    });
+    return () => {
+      live = false;
+    };
+  }, [sb, poolKeys, session, ai.picks]);
+  const recs = useMemo(() => pool.filter((c) => !claimed.has(topicKey(c.title))).slice(0, 6), [pool, claimed]);
 
   // 화면에 보이는 주제들의 선택 비율
   const visibleKeys = useMemo(() => {
@@ -347,7 +364,7 @@ export default function Explorer() {
               <div>
                 <h2 id="s3h">나를 위한 추천 주제</h2>
                 <div className="sub">
-                  {done2 ? `내 선택과목 ${profile.subjects.length}개 · ${profile.track ? trackLabel(profile.track) : "계열 미정"} · 고${profile.grade} 기준으로 골랐습니다.` : "선택과목을 담으면 맞춤 주제가 나옵니다."}
+                  {done2 ? `내 선택과목 ${profile.subjects.length}개 · ${profile.track ? trackLabel(profile.track) : "계열 미정"} · 고${profile.grade} 기준으로 골랐습니다. 흔한 소재와 이미 다른 회원에게 추천된 주제는 빼고 보여 줍니다.` : "선택과목을 담으면 맞춤 주제가 나옵니다."}
                 </div>
               </div>
               {done2 && (
@@ -355,6 +372,12 @@ export default function Explorer() {
               )}
             </div>
 
+            {done2 && !recs.length && !ai.picks.length && !ai.loading && (
+              <div className="guide">
+                <b>지금 담은 과목의 추천 주제가 모두 나갔습니다</b>
+                <p>「AI 맞춤 추천 받기」를 누르면 최근 이슈와 교과 단원을 조합한 새 주제를 만들어 드립니다.</p>
+              </div>
+            )}
             {!done2 && (
               <div className="guide">
                 <b>아직 담은 과목이 없습니다</b>
@@ -374,12 +397,25 @@ export default function Explorer() {
               </div>
             )}
             {ai.picks.length > 0 && (
+              <p className="hint top">AI가 내준 주제는 다른 회원에게 다시 추천되지 않습니다. 새로 조합한 주제는 설계 전에 자료가 실제로 있는지 먼저 확인해 보세요.</p>
+            )}
+            {ai.picks.length > 0 && (
               <div className="reclist">
                 {ai.picks.map((p) => (
                   <div className="rc ai" key={p.base.title}>
-                    <span className="lab">AI 맞춤</span>
+                    <span className="lab">{p.fresh ? "AI가 새로 조합한 주제" : "AI 맞춤"}</span>
                     <h4>{p.title}</h4>
-                    <div className="meta"><span className="tag red">{p.base.subj}</span><span className="tag orig">원래 주제: {p.base.title}</span></div>
+                    <div className="meta">
+                      <span className="tag red">{p.base.subj}</span>
+                      {p.fresh ? (
+                        <>
+                          {p.issue && <span className="tag orig">이슈: {p.issue}</span>}
+                          {p.unit && <span className="tag orig">단원: {p.unit}</span>}
+                        </>
+                      ) : (
+                        <span className="tag orig">원래 주제: {p.base.title}</span>
+                      )}
+                    </div>
                     <p className="why2">{p.reason}</p>
                     <dl><dt>진로역량 질문</dt><dd>{p.question}</dd></dl>
                     <RateRow title={p.base.title} subj={p.base.subj} tr={p.base.track} sat={p.base.sat} />
