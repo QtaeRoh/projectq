@@ -3,30 +3,41 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { getSupabase } from "@/lib/supabase/client";
 import { buildCandidates } from "@/lib/recommend";
-import { TRACKS, topicKey, trackLabel, type Issue, type Profile, type SubjectsFile, type TrackData } from "@/lib/types";
+import SiteHeader from "@/components/SiteHeader";
+import { EMPTY_PROFILE as EMPTY, MAX_PICKS, load, save, type Pick } from "@/lib/store";
+import { OVERLAP, TRACKS, topicKey, trackLabel, type DataMeta, type Issue, type Profile, type SubjectsFile, type Topic, type TrackData } from "@/lib/types";
 
 const ORDER = ["국어", "수학", "영어", "사회", "과학", "기술·가정/정보", "교양", "예술", "체육", "제2외국어/한문"];
-const MAX_PICKS = 10;
-const PLAN_LABEL: Record<string, string> = { free: "무료", basic: "베이직", premium: "프리미엄" };
-
-interface Pick { k: string; t: string; s: string; tr: string }
 interface Rate { picked: number; members: number; same_track_picked: number; same_track_members: number }
-interface AiPick { title: string; reason: string; question: string; base: { title: string; subj: string; track: string } }
+interface AiPick { title: string; reason: string; question: string; base: { title: string; subj: string; track: string; sat?: 0 | 1 | 2 } }
 
-const EMPTY: Profile = { grade: 2, track: "", dept: "", keywords: "", subjects: [] };
+const STAGES = ["문제제기", "설계", "실행", "분석", "해석", "성찰"];
 
-function load<T>(key: string, fallback: T): T {
-  try {
-    const v = localStorage.getItem(key);
-    return v ? (JSON.parse(v) as T) : fallback;
-  } catch {
-    return fallback;
-  }
+// 6단계 탐구 설계 문장을 단계별로 나눕니다
+function stages(design: string): [string, string][] {
+  const parts = design.split(new RegExp(`(${STAGES.join("|")}):`)).map((x) => x.trim());
+  const out: [string, string][] = [];
+  for (let i = 1; i < parts.length - 1; i += 2) if (parts[i + 1]) out.push([parts[i], parts[i + 1]]);
+  return out;
 }
-function save(key: string, v: unknown) {
-  try {
-    localStorage.setItem(key, JSON.stringify(v));
-  } catch {}
+
+// 설계 코칭: 설계의 뼈대와 자료 찾는 길까지 안내합니다. 보고서 문장은 써 주지 않습니다.
+function Coach({ x }: { x: Topic }) {
+  if (!x.design) return null;
+  const st = stages(x.design);
+  return (
+    <details className="coach">
+      <summary>설계 코칭 보기</summary>
+      {st.length ? (
+        <ol>{st.map(([k, v]) => <li key={k}><b>{k}</b><span>{v}</span></li>)}</ol>
+      ) : (
+        <p>{x.design}</p>
+      )}
+      {x.src && <p><b>자료와 도구</b> {x.src}</p>}
+      {x.warn && <p><b>주의할 점</b> {x.warn}</p>}
+      <p className="line">여기까지가 설계의 뼈대입니다. 측정·조사와 보고서 문장은 직접 해야 하며, 직접 한 과정이 있어야 선생님이 기록으로 남길 수 있습니다.</p>
+    </details>
+  );
 }
 
 function competencyQs(subject: string, issue: Issue, t: TrackData): [string, string][] {
@@ -44,7 +55,7 @@ export default function Explorer() {
   const sb = getSupabase();
   const [data, setData] = useState<SubjectsFile | null>(null);
   const [session, setSession] = useState<Session | null>(null);
-  const [plan, setPlan] = useState("");
+  const [meta, setMeta] = useState<DataMeta | null>(null);
   const [profile, setProfile] = useState<Profile>(EMPTY);
   const [draft, setDraft] = useState({ track: "", dept: "", keywords: "" });
   const [editing, setEditing] = useState(false);
@@ -59,6 +70,7 @@ export default function Explorer() {
   // 데이터·세션·저장값 불러오기
   useEffect(() => {
     fetch("/data/subjects.json").then((r) => r.json()).then(setData);
+    fetch("/data/meta.json").then((r) => r.json()).then(setMeta).catch(() => {});
     const p = load<Profile>("profile", EMPTY);
     setProfile(p);
     setDraft({ track: p.track, dept: p.dept, keywords: p.keywords });
@@ -71,7 +83,7 @@ export default function Explorer() {
 
   // 로그인 회원은 서버 값으로 덮어씁니다
   useEffect(() => {
-    if (!sb || !session) return setPlan("");
+    if (!sb || !session) return;
     const uid = session.user.id;
     sb.from("profiles").select("grade,track,dept,keywords,subjects").eq("id", uid).single().then(({ data }) => {
       if (!data) return;
@@ -79,11 +91,8 @@ export default function Explorer() {
       setProfile(p);
       setDraft({ track: p.track, dept: p.dept, keywords: p.keywords });
     });
-    sb.from("picks").select("topic_key,title,subject,track").eq("user_id", uid).then(({ data }) => {
-      if (data) setPicks(data.map((r) => ({ k: r.topic_key, t: r.title, s: r.subject, tr: r.track })));
-    });
-    sb.from("subscriptions").select("plan,status").eq("user_id", uid).single().then(({ data }) => {
-      setPlan(data && data.status === "active" ? data.plan : "free");
+    sb.from("picks").select("topic_key,title,subject,track,grade").eq("user_id", uid).then(({ data }) => {
+      if (data) setPicks(data.map((r) => ({ k: r.topic_key, t: r.title, s: r.subject, tr: r.track, g: r.grade ?? undefined })));
     });
   }, [sb, session]);
 
@@ -121,14 +130,14 @@ export default function Explorer() {
     const k = topicKey(t);
     const on = picks.some((p) => p.k === k);
     if (!on && picks.length >= MAX_PICKS) return setNote(`주제는 ${MAX_PICKS}개까지 고를 수 있습니다.`);
-    const next = on ? picks.filter((p) => p.k !== k) : [...picks, { k, t, s, tr }];
+    const next = on ? picks.filter((p) => p.k !== k) : [...picks, { k, t, s, tr, g: profile.grade }];
     setPicks(next);
     save("picks", next);
     if (sb && session) {
       const uid = session.user.id;
       const { error } = on
         ? await sb.from("picks").delete().eq("user_id", uid).eq("topic_key", k)
-        : await sb.from("picks").insert({ user_id: uid, topic_key: k, title: t, subject: s, track: tr });
+        : await sb.from("picks").insert({ user_id: uid, topic_key: k, title: t, subject: s, track: tr, grade: profile.grade });
       if (error) setNote("선택을 저장하지 못했습니다.");
       refreshRates();
     }
@@ -177,31 +186,35 @@ export default function Explorer() {
     }
   }
 
-  function RateRow({ title, subj, tr }: { title: string; subj: string; tr: string }) {
+  // 겹침 정도(앞선 학생 기록 기준)와 회원 선택 현황을 함께 보여 줍니다
+  function RateRow({ title, subj, tr, sat }: { title: string; subj: string; tr: string; sat?: 0 | 1 | 2 }) {
     const k = topicKey(title);
     const on = picks.some((p) => p.k === k);
     const r = rates[k];
-    let label: React.ReactNode = session ? "선택 비율을 불러오는 중입니다" : "선택 비율은 로그인한 회원끼리 집계됩니다";
-    let pct = 0;
-    if (session && r) {
-      if (!r.members) label = "아직 집계된 회원이 없습니다";
-      else {
-        pct = Math.round((r.picked / r.members) * 1000) / 10;
-        const ps = r.same_track_members ? Math.round((r.same_track_picked / r.same_track_members) * 1000) / 10 : null;
-        label = (
-          <span>
-            회원 {r.members}명 중 <b>{r.picked}명 · {pct}%</b>
-            {ps !== null && <> · 같은 계열 <b>{ps}%</b></>}
-            {r.members < 10 && " · 표본 적음"}
-          </span>
-        );
-      }
+    const o = sat === undefined ? null : OVERLAP[sat];
+    let member: React.ReactNode = null;
+    let pct = o ? o.pct : 0;
+    if (session && r && r.members) {
+      const mp = Math.round((r.picked / r.members) * 1000) / 10;
+      const ps = r.same_track_members ? Math.round((r.same_track_picked / r.same_track_members) * 1000) / 10 : null;
+      if (!o) pct = mp;
+      member = (
+        <>
+          회원 {r.members}명 중 <b>{r.picked}명 선택</b>
+          {ps !== null && r.members >= 10 && <> · 같은 계열 <b>{ps}%</b></>}
+        </>
+      );
     }
     return (
       <div className="pickrow">
         <span className="rate">
-          <span className="bar"><i style={{ width: `${Math.min(100, pct)}%` }} /></span>
-          {label}
+          <span className={`bar${sat === undefined ? "" : ` s${sat}`}`}><i style={{ width: `${Math.min(100, pct)}%` }} /></span>
+          <span>
+            {o && <><b>겹침 {o.word}</b> · {o.text}</>}
+            {o && member && <br />}
+            {member}
+            {!o && !member && (session ? "회원 선택 현황을 모으는 중입니다" : "로그인하면 회원 선택 현황이 보입니다")}
+          </span>
         </span>
         <button className="pick" aria-pressed={on} onClick={() => togglePick(title, subj, tr)}>
           {on ? "선택함" : "이 주제 선택"}
@@ -220,26 +233,11 @@ export default function Explorer() {
 
   return (
     <>
-      <header className="band hero">
-        <div className="wrap">
-          <div className="topbar">
-            <span className="brand">선택과목 진로 탐색기</span>
-            <div className="user">
-              {sb && (session ? (
-                <>
-                  {plan && <span className="plan">{PLAN_LABEL[plan] ?? plan}</span>}
-                  <span className="email">{session.user.email}</span>
-                  <button onClick={() => sb.auth.signOut()}>로그아웃</button>
-                </>
-              ) : (
-                <a href="/login">로그인</a>
-              ))}
-            </div>
-          </div>
-          <h1>선택과목을 마킹하면, 진로별 탐구 방향이 나옵니다</h1>
-          <p>내 진로를 저장하고 선택과목을 담으면 맞춤 주제가 나옵니다. 주제를 고르면 회원 중 몇 %가 같은 주제를 골랐는지 함께 보여 줍니다.</p>
-        </div>
-      </header>
+      <SiteHeader
+        current="/"
+        title="선택과목을 마킹하면, 진로별 탐구 방향이 나옵니다"
+        lead="내 진로를 저장하고 선택과목을 담으면 맞춤 주제가 나옵니다. 주제마다 다른 학생들과 얼마나 겹치는 소재인지 함께 보여 줍니다."
+      />
 
       <nav className="steps" aria-label="진행 단계">
         <div className="wrap">
@@ -272,8 +270,8 @@ export default function Explorer() {
                 <div className="field">
                   <span className="flabel" id="gradeLabel">학년</span>
                   <div className="seg" role="group" aria-labelledby="gradeLabel">
-                    {[2, 3].map((g) => (
-                      <button type="button" key={g} aria-pressed={profile.grade === g} onClick={() => persistProfile({ ...profile, grade: g as 2 | 3 }, `고${g} 기준으로 바꿨습니다.`)}>
+                    {[1, 2, 3].map((g) => (
+                      <button type="button" key={g} aria-pressed={profile.grade === g} onClick={() => persistProfile({ ...profile, grade: g as 1 | 2 | 3 }, `고${g} 기준으로 바꿨습니다.`)}>
                         고{g}
                       </button>
                     ))}
@@ -302,6 +300,14 @@ export default function Explorer() {
           )}
         </div>
       </section>
+
+      {profile.grade === 1 && (
+        <div className="band g1">
+          <div className="wrap">
+            <b>고1이라면 과목 선택부터 정해 보세요.</b> 희망 학과를 넣으면 대학이 핵심·권장으로 꼽은 과목을 보여 주는 <a href="/guide">과목 선택 도우미</a>가 있습니다. 고른 과목은 이 화면에 그대로 담깁니다.
+          </div>
+        </div>
+      )}
 
       <div className="band work">
         <div className="wrap split">
@@ -376,7 +382,7 @@ export default function Explorer() {
                     <div className="meta"><span className="tag red">{p.base.subj}</span><span className="tag orig">원래 주제: {p.base.title}</span></div>
                     <p className="why2">{p.reason}</p>
                     <dl><dt>진로역량 질문</dt><dd>{p.question}</dd></dl>
-                    <RateRow title={p.base.title} subj={p.base.subj} tr={p.base.track} />
+                    <RateRow title={p.base.title} subj={p.base.subj} tr={p.base.track} sat={p.base.sat} />
                   </div>
                 ))}
               </div>
@@ -388,7 +394,7 @@ export default function Explorer() {
                   <div className="meta"><span className="tag red">{x.subj}</span><span className="tag">{x.kind === "issue" ? "시의성 주제" : "교과 탐구"}</span></div>
                   <h4>{x.title}</h4>
                   <p className="why2">{x.why.join(" · ") || "교과 연계 주제"}</p>
-                  <RateRow title={x.title} subj={x.subj} tr={x.track} />
+                  <RateRow title={x.title} subj={x.subj} tr={x.track} sat={x.sat} />
                 </div>
               ))}
             </div>
@@ -407,6 +413,7 @@ export default function Explorer() {
               ) : (
                 <p className="who">마음에 드는 주제에서 「이 주제 선택」을 누르면 여기에 모입니다.</p>
               )}
+              <a className="flowlink" href="/flow">고른 주제를 3개년 탐구 흐름으로 보기</a>
             </div>
           </section>
         </div>
@@ -457,7 +464,10 @@ export default function Explorer() {
                         <dt>평가 관점</dt><dd>{x.point}</dd>
                         {x.ext && <><dt>이어 가기</dt><dd>{x.ext}</dd></>}
                       </dl>
-                      <RateRow title={x.t} subj={subject} tr={view.cur.track} />
+                      {x.alt && <p className="altnote"><b>방향을 바꾼다면</b> {x.alt}</p>}
+                      {x.next && <p className="nextstep"><b>다음 학년에 이어 가기</b> {x.next}</p>}
+                      <Coach x={x} />
+                      <RateRow title={x.t} subj={subject} tr={view.cur.track} sat={x.sat} />
                     </div>
                   ))}
                 </div>
@@ -486,7 +496,7 @@ export default function Explorer() {
           )}
         </div>
       </main>
-      <footer className="band"><div className="wrap">추천 방향은 대학의 권장·핵심 과목 지정, 교과 단원 연계, 최근 사회 이슈를 함께 고려해 구성했습니다. 학과 목록은 예시이며 지원 대학의 모집요강으로 최종 확인하시기 바랍니다.</div></footer>
+      <footer className="band"><div className="wrap">추천 방향은 대학의 권장·핵심 과목 지정, 교과 단원 연계, 최근 사회 이슈를 함께 고려해 구성했습니다. 학과 목록은 예시이며 지원 대학의 모집요강으로 최종 확인하시기 바랍니다.{meta?.asOf && <> 자료 기준일 {meta.asOf}.</>}</div></footer>
       <div id="toast" role="status" aria-live="polite" className={note ? "on" : ""}>{note}</div>
     </>
   );
