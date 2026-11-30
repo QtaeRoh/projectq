@@ -7,8 +7,8 @@
 - [x] AI 맞춤 추천 API: 로그인 확인 → 월 한도 확인 → Claude 호출 → 사용량 기록
 
 ## 1단계 — 연결과 첫 배포
-- [ ] Supabase 프로젝트 생성, `0001_init.sql` 적용, 이메일 로그인 설정(Site URL, Redirect URL)
-- [ ] Vercel 프로젝트 연결, 환경 변수 등록(.env.example 참고)
+- [x] Supabase 프로젝트 생성, `0001_init.sql` 적용, 이메일 로그인 설정(Site URL, Redirect URL)
+- [x] Vercel 프로젝트 연결, 환경 변수 등록(.env.example 참고)
 - [ ] 도메인 연결
 - [ ] 실제 로그인·주제 선택·선택 비율·AI 추천 동작 확인
 
