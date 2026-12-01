@@ -1,5 +1,5 @@
 import type { Profile, SubjectsFile } from "./types";
-import { trackLabel } from "./types";
+import { COMMON_GROUP, sideOf, trackLabel } from "./types";
 
 export interface Candidate {
   title: string;
@@ -24,15 +24,24 @@ export function buildCandidates(data: SubjectsFile, p: Profile): Candidate[] {
     const v = data.subjects[s];
     if (!v) continue;
     const hasTrack = v.tracks.some((t) => t.track === p.track);
+    // 고1 공통과목: 세부 계열 하나로 좁히지 않고 같은 쪽(문과·이과) 계열 전체에서 고릅니다.
+    const common = v.group === COMMON_GROUP;
+    const side = sideOf(p.track);
     for (const t of v.tracks) {
-      if (p.track && hasTrack && t.track !== p.track) continue;
-      const tm = !p.track || t.track === p.track;
-      const dm = !!p.dept && t.depts.some((d) => d.name.includes(p.dept) || p.dept.includes(d.name));
+      if (common) {
+        if (side && sideOf(t.track) !== side) continue;
+      } else if (p.track && hasTrack && t.track !== p.track) continue;
+      const exact = !!p.track && t.track === p.track;
+      const tm = common ? true : !p.track || t.track === p.track;
+      const dm = !common && !!p.dept && t.depts.some((d) => d.name.includes(p.dept) || p.dept.includes(d.name));
       const add = (title: string, text: string, g: number | null, exp: boolean, kind: Candidate["kind"], unit: string, issue: string, sat?: 0 | 1 | 2) => {
         const hits = kws.filter((w) => text.includes(w));
-        const score = (tm ? 4 : 0) + (dm ? 2 : 0) + hits.length * 3 + (g === p.grade ? 2 : 0) + (exp ? 0 : 1) + (kind === "issue" ? 1 : 0) + (sat === 0 ? 1 : sat === 2 ? -1 : 0);
+        // 공통과목은 같은 쪽이면 3점, 희망 계열과 정확히 같으면 1점만 더해 넓게 섞이게 합니다
+        const score = (common ? 3 + (exact ? 1 : 0) : tm ? 4 : 0) + (dm ? 2 : 0) + hits.length * 3 + (g === p.grade ? 2 : 0) + (exp ? 0 : 1) + (kind === "issue" ? 1 : 0) + (sat === 0 ? 1 : sat === 2 ? -1 : 0);
         const why: string[] = [];
-        if (tm && p.track) why.push("희망 계열 " + trackLabel(t.track));
+        // 세부 계열 이름은 붙이지 않습니다(공통과목 주제는 한 계열에 묶이지 않는 넓은 주제로 안내)
+        if (common) why.push(side ? `${side} 계열 전반에서 통하는 주제` : "여러 계열에서 두루 통하는 주제");
+        else if (tm && p.track) why.push("희망 계열 " + trackLabel(t.track));
         if (dm) why.push(p.dept + " 연계");
         hits.forEach((h) => why.push(`관심 키워드 '${h}'`));
         if (g === p.grade) why.push(`고${p.grade} 수준`);
@@ -45,9 +54,31 @@ export function buildCandidates(data: SubjectsFile, p: Profile): Candidate[] {
     }
   }
   const seen = new Set<string>();
-  return out
+  const ranked = out
     .sort((a, b) => b.score - a.score)
     .filter((x) => (seen.has(x.title) ? false : (seen.add(x.title), true)));
+  // 공통과목 주제는 한 계열에 몰리지 않게 다시 줄 세웁니다: 같은 과목·계열에서 이미 뽑힌 수만큼 점수를 깎아 고릅니다.
+  const isCommon = (c: Candidate) => data.subjects[c.subj]?.group === COMMON_GROUP;
+  if (!ranked.some(isCommon)) return ranked;
+  const used = new Map<string, number>();
+  const rest = [...ranked];
+  const mixed: Candidate[] = [];
+  while (rest.length) {
+    let best = 0;
+    let bestScore = -Infinity;
+    for (let i = 0; i < rest.length && i < 80; i++) {
+      const c = rest[i];
+      const adj = c.score - (isCommon(c) ? 1.5 * (used.get(`${c.subj}|${c.track}`) ?? 0) : 0);
+      if (adj > bestScore) {
+        bestScore = adj;
+        best = i;
+      }
+    }
+    const [c] = rest.splice(best, 1);
+    if (isCommon(c)) used.set(`${c.subj}|${c.track}`, (used.get(`${c.subj}|${c.track}`) ?? 0) + 1);
+    mixed.push(c);
+  }
+  return mixed;
 }
 
 // 새 주제를 조합할 재료: 학생의 과목·계열에 걸리는 시의성 이슈와 교과 단원
@@ -65,8 +96,12 @@ export function buildIngredients(data: SubjectsFile, p: Profile): Ingredients {
     const v = data.subjects[s];
     if (!v) continue;
     const hasTrack = v.tracks.some((t) => t.track === p.track);
+    const common = v.group === COMMON_GROUP;
+    const side = sideOf(p.track);
     for (const t of v.tracks) {
-      if (p.track && hasTrack && t.track !== p.track) continue;
+      if (common) {
+        if (side && sideOf(t.track) !== side) continue;
+      } else if (p.track && hasTrack && t.track !== p.track) continue;
       for (const x of t.issues) {
         if (seenI.has(x.issue)) continue;
         seenI.add(x.issue);
@@ -93,6 +128,10 @@ export function recommendPrompt(p: Profile, cand: Candidate[], ing: Ingredients,
 공통 규칙: 모든 문장은 '~니다'로 끝나는 정중한 설명체로 씁니다. 과장된 수식어를 쓰지 않습니다. 고등학생이 학교 수업과 공개 자료로 할 수 있는 범위를 넘지 않습니다. 실험 기자재가 꼭 필요한 주제로 만들지 않습니다. 보고서나 생활기록부에 들어갈 문장을 대신 써 주지 않습니다. 이유(2문장)와 진로역량을 점검하는 질문(1개)만 씁니다.
 ${student}`,
   ];
+  if (p.grade === 1) {
+    const side = sideOf(p.track);
+    parts.push(`고1 원칙: 공통과목 주제는 특정 학과 하나에 좁히지 않습니다. ${side ? side + " 계열 전반" : "여러 계열"}에서 두루 통하는 넓은 방향으로 고르고, 서로 다른 방향의 주제가 섞이게 합니다. 희망 학과는 이유를 쓸 때 "이런 쪽으로도 이어질 수 있다"는 정도로만 언급합니다.`);
+  }
   if (nPick > 0) {
     parts.push(`[고르기] 아래 후보에서 이 학생에게 가장 맞는 주제를 ${nPick}개 고릅니다. 반드시 후보 번호 안에서만 고릅니다. 제목은 학생의 관심 키워드가 드러나게 조금 다듬되 원래 탐구 대상은 바꾸지 않습니다.
 후보:

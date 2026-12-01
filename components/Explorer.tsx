@@ -8,6 +8,7 @@ import { EMPTY_PROFILE as EMPTY, MAX_PICKS, load, save, type Pick } from "@/lib/
 import { OVERLAP, TRACKS, topicKey, trackLabel, type DataMeta, type Issue, type Profile, type SubjectsFile, type Topic, type TrackData } from "@/lib/types";
 
 const ORDER = ["국어", "수학", "영어", "사회", "과학", "기술·가정/정보", "교양", "예술", "체육", "제2외국어/한문"];
+const COMMON = "공통과목"; // 고1은 선택과목이 아니라 공통과목에서 고릅니다
 interface Rate { picked: number; members: number; same_track_picked: number; same_track_members: number }
 interface AiPick { title: string; reason: string; question: string; fresh?: boolean; issue?: string; unit?: string; base: { title: string; subj: string; track: string; sat?: 0 | 1 | 2 } }
 
@@ -286,7 +287,10 @@ export default function Explorer() {
   }
 
   const subjects = data ? Object.entries(data.subjects).filter(([k]) => !q || k.includes(q)) : [];
-  const groups = ORDER.map((g) => [g, subjects.filter(([, v]) => v.group === g)] as const).filter(([, l]) => l.length);
+  const isG1 = profile.grade === 1;
+  // 고1에게는 공통과목을 맨 앞에 펼쳐 보여 주고, 선택과목은 미리 보기로 뒤에 둡니다. 고2·고3에게는 선택과목만 보여 줍니다.
+  const groups = (isG1 ? [COMMON, ...ORDER] : ORDER).map((g) => [g, subjects.filter(([, v]) => v.group === g)] as const).filter(([, l]) => l.length);
+  const boardName = isG1 ? "공통과목 마킹" : "선택과목 마킹";
   const inMine = profile.subjects.includes(subject);
   const done1 = !!profile.track;
   const done2 = profile.subjects.length > 0;
@@ -297,15 +301,15 @@ export default function Explorer() {
     <>
       <SiteHeader
         current="/"
-        title="선택과목을 마킹하면, 진로별 탐구 방향이 나옵니다"
-        lead="내 진로를 저장하고 선택과목을 담으면 맞춤 주제가 나옵니다. 주제마다 다른 학생들과 얼마나 겹치는 소재인지 함께 보여 줍니다."
+        title="과목을 마킹하면, 진로별 탐구 방향이 나옵니다"
+        lead="내 진로를 저장하고 과목을 담으면 맞춤 주제가 나옵니다. 주제마다 다른 학생들과 얼마나 겹치는 소재인지 함께 보여 줍니다."
       />
 
       <nav className="steps" aria-label="진행 단계">
         <div className="wrap">
           <a href="#s1" className={`step ${stepState(done1, true)}`}><i>1</i>내 진로{done1 && <small>완료</small>}</a>
           <span className="dash" aria-hidden="true" />
-          <a href="#s2" className={`step ${stepState(done2, done1)}`}><i>2</i>선택과목 마킹{done2 && <small>{profile.subjects.length}개 담음</small>}</a>
+          <a href="#s2" className={`step ${stepState(done2, done1)}`}><i>2</i>{boardName}{done2 && <small>{profile.subjects.length}개 담음</small>}</a>
           <span className="dash" aria-hidden="true" />
           <a href="#s3" className={`step ${stepState(false, done1 && done2)}`}><i>3</i>추천 주제</a>
           <a href="#mine" className="count">내가 고른 주제 <b>{picks.length} / {MAX_PICKS}</b></a>
@@ -366,7 +370,7 @@ export default function Explorer() {
       {profile.grade === 1 && (
         <div className="band g1">
           <div className="wrap">
-            <b>고1이라면 과목 선택부터 정해 보세요.</b> 희망 학과를 넣으면 대학이 핵심·권장으로 꼽은 과목을 보여 주는 <a href="/guide">과목 선택 도우미</a>가 있습니다. 고른 과목은 이 화면에 그대로 담깁니다.
+            <b>고1은 공통과목으로 주제를 찾습니다.</b> 아래에서 공통국어·통합사회·통합과학 같은 과목을 고르면 됩니다. 고2에 들을 선택과목이 고민이라면 <a href="/guide">과목 선택 도우미</a>에서 희망 학과가 꼽은 과목을 확인해 보세요.
           </div>
         </div>
       )}
@@ -375,10 +379,10 @@ export default function Explorer() {
         <div className="wrap split">
           <section className="board" id="s2" aria-labelledby="s2h">
             <div className="shead">
-              <h2 id="s2h">선택과목 마킹</h2>
+              <h2 id="s2h">{boardName}</h2>
               <input id="q" type="search" placeholder="과목 이름 찾기" aria-label="과목 검색" value={q} onChange={(e) => setQ(e.target.value.trim())} />
             </div>
-            <p className="hint top">이번 학기에 듣는 과목을 누르면 담기고, 다시 누르면 빠집니다.</p>
+            <p className="hint top">{isG1 ? "고1은 공통과목에서 고릅니다. 주제를 찾고 싶은 과목을 누르면 담기고, 다시 누르면 빠집니다." : "이번 학기에 듣는 과목을 누르면 담기고, 다시 누르면 빠집니다."}</p>
             {profile.subjects.length > 0 && (
               <div className="mybox">
                 <b>담은 과목 {profile.subjects.length}개</b>
@@ -395,9 +399,10 @@ export default function Explorer() {
             <div className="groups">
               {groups.map(([g, list]) => {
                 const mine = list.filter(([name]) => profile.subjects.includes(name)).length;
-                const open = q ? true : openGroups[g] ?? false;
+                const open = q ? true : openGroups[g] ?? g === COMMON;
                 return (
-                  <div className={`grp${open ? " open" : ""}`} key={g}>
+                  <div className={`grp${open ? " open" : ""}${g === COMMON ? " common" : ""}`} key={g}>
+                    {isG1 && !q && g === ORDER[0] && <p className="hint divider">아래는 고2·고3에 듣는 선택과목입니다. 미리 살펴보고 싶을 때 펼쳐 보세요.</p>}
                     <h3>
                       <button aria-expanded={open} onClick={() => setOpenGroups((o) => ({ ...o, [g]: !open }))}>
                         <span>{g}</span>
@@ -428,7 +433,7 @@ export default function Explorer() {
               <div>
                 <h2 id="s3h">나를 위한 추천 주제</h2>
                 <div className="sub">
-                  {done2 ? `내 선택과목 ${profile.subjects.length}개 · ${profile.track ? trackLabel(profile.track) : "계열 미정"} · 고${profile.grade} 기준으로 골랐습니다. 흔한 소재와 이미 다른 회원에게 추천된 주제는 빼고 보여 줍니다.` : "선택과목을 담으면 맞춤 주제가 나옵니다."}
+                  {done2 ? `담은 과목 ${profile.subjects.length}개 · ${profile.track ? trackLabel(profile.track) : "계열 미정"} · 고${profile.grade} 기준으로 골랐습니다. 흔한 소재와 이미 다른 회원에게 추천된 주제는 빼고 보여 줍니다.` : "과목을 담으면 맞춤 주제가 나옵니다."}
                 </div>
               </div>
               {done2 && !noData && (
@@ -451,7 +456,7 @@ export default function Explorer() {
             {!done2 && (
               <div className="guide">
                 <b>아직 담은 과목이 없습니다</b>
-                <p>{done1 ? "교과군을 펼쳐 이번 학기에 듣는 과목을 눌러 주세요." : "먼저 위에서 희망 계열을 저장하고, 교과군을 펼쳐 듣는 과목을 눌러 주세요."}</p>
+                <p>{isG1 ? "공통과목에서 주제를 찾고 싶은 과목을 눌러 주세요." : done1 ? "교과군을 펼쳐 이번 학기에 듣는 과목을 눌러 주세요." : "먼저 위에서 희망 계열을 저장하고, 교과군을 펼쳐 듣는 과목을 눌러 주세요."}</p>
               </div>
             )}
 
@@ -541,7 +546,7 @@ export default function Explorer() {
                   <h2>{subject}</h2>
                   <label className="pickview">다른 과목 보기
                     <select value={subject} onChange={(e) => { setSubject(e.target.value); setTrack(null); }}>
-                      {ORDER.map((g) => {
+                      {[COMMON, ...ORDER].map((g) => {
                         const list = data ? Object.entries(data.subjects).filter(([, v]) => v.group === g) : [];
                         return list.length ? <optgroup key={g} label={g}>{list.map(([name]) => <option key={name} value={name}>{name}</option>)}</optgroup> : null;
                       })}
@@ -550,7 +555,7 @@ export default function Explorer() {
                   <div className="sub">고{profile.grade} · {view.v.group} · 2022 개정 · 이 과목과 이어지는 진로 {view.tracks.length}개</div>
                 </div>
                 <button className="copy addsubj" aria-pressed={inMine} onClick={() => markSubject(subject)}>
-                  {inMine ? "내 선택과목에 담김" : "내 선택과목에 담기"}
+                  {inMine ? "내 과목에 담김" : "내 과목에 담기"}
                 </button>
               </div>
               <div className="tabs" role="tablist">

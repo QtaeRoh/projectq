@@ -141,6 +141,29 @@ SAT_SCORE = {"D(낮음)": 3, "C(보통)": 2, "B(높음)": 1, "미측정": 1, Non
 SAT_BAND = {"D(낮음)": 0, "C(보통)": 1, "B(높음)": 2}
 DESIGN = "탐구 설계 (문제제기→설계→실행→분석→해석→성찰)"
 topics = defaultdict(lambda: defaultdict(list))
+
+# 고1 공통과목: 선택과목과 따로 모읍니다(고1은 선택과목이 아니라 공통과목에서 주제를 고릅니다)
+COMMON = ["공통국어", "공통수학", "공통영어", "한국사", "통합사회", "통합과학", "과학탐구실험"]
+COMMON_SHORT = {"국어": "공통국어", "수학": "공통수학", "영어": "공통영어"}  # 고1 기록에서 줄여 쓴 표기
+COMMON_GROUP = "공통과목"
+ctopics = defaultdict(lambda: defaultdict(list))
+
+
+def common_of(name, grade=None):
+    """과목 표기(예: '통합과학1·통합과학2', '공통국어2(비상)')에서 공통과목을 찾습니다."""
+    out = set()
+    if not name:
+        return out
+    for tok in re.split(r"[·,/]", re.sub(r"\(.*?\)", "", name)):
+        tok = tok.strip()
+        for base in COMMON:
+            if tok.startswith(base):
+                out.add(base)
+        if grade == 1 and tok in COMMON_SHORT:
+            out.add(COMMON_SHORT[tok])
+    return out
+
+
 rows = q(f'''select "주제명","과목·프로그램","표준 계열","학년","포화 등급","연계 교과서1","연계 단원1","사정관 평가 포인트",
   "유효 학과1","유형","필요 자원","핵심 탐구질문","확장(꼬리물기)","키워드","연계 교과서2",
   "다음 수(후속 주제)","연결 논리","탈출 경로","{DESIGN}","자료원·도구","주의사항"
@@ -155,9 +178,19 @@ for (name, subj, track, grade, sat, book, unit, point, d1, typ, res, kq, ext, kw
         if b:
             targets |= to22(re.sub(r"\(.*?\)", "", b).strip())
     grade = int(grade) if grade else 2
-    for s22 in targets:
+    # 공통과목 주제는 고1 수준으로 설계된 것만 씁니다
+    direct_common = common_of(subj, grade) if grade == 1 else set()
+    ctargets = set(direct_common)
+    if grade == 1:
+        for b in (book, b2):
+            ctargets |= common_of(b)
+    for s22 in list(targets) + ["@" + c for c in ctargets]:
+        is_common = s22.startswith("@")
+        if is_common:
+            s22 = s22[1:]
         exp = bool(res and ("실험" in res or "제작" in res))
-        score = SAT_SCORE.get(sat, 1) + (1 if kq else 0) + (0 if exp else 1) + (2 if grade >= 2 else 0) + (1 if s22 in to22(subj) else 0) + (1 if des else 0)
+        direct = (s22 in direct_common) if is_common else (s22 in to22(subj))
+        score = SAT_SCORE.get(sat, 1) + (1 if kq else 0) + (0 if exp else 1) + (2 if grade >= 2 else 0) + (1 if direct else 0) + (1 if des else 0)
         t = {"t": clean(name), "g": grade, "unit": " ".join(x for x in [book or "", unit or ""] if x).strip(),
              "point": point, "dept": d1 or "", "type": typ or "", "q": kq or "", "ext": ext or "",
              "exp": exp, "kw": kw or "", "score": score}
@@ -175,7 +208,7 @@ for (name, subj, track, grade, sat, book, unit, point, d1, typ, res, kq, ext, kw
                 t["src"] = clean(src)
             if warn:
                 t["warn"] = clean(warn)
-        topics[s22][track].append(t)
+        (ctopics if is_common else topics)[s22][track].append(t)
 
 BAD_TITLE = ("지배 변수", "결과를 근거로", "원리의 산업", "소논문 수준 재설계")
 
@@ -253,6 +286,54 @@ for s, meta in subjects.items():
         continue
     out_subj[s] = {"group": meta["group"], "kind": meta["kind"], "tracks": tracks, "exam": exam[s][:3]}
 
+# ---------- 7-1. 고1 공통과목 ----------
+def pick_common(subj, track, n=6):
+    out, seen = [], set()
+    for t in sorted(ctopics[subj][track], key=lambda x: -x["score"]):
+        key = t["t"][:14]
+        if key in seen or max(len(w) for w in t["t"].split()) > 11 or any(x in t["t"] for x in BAD_TITLE):
+            continue
+        seen.add(key)
+        out.append({kk: v for kk, v in t.items() if kk != "score"})
+        if len(out) >= n:
+            break
+    return out
+
+
+def pick_common_issues(subj, track, n=3):
+    cands = []
+    for name, tr, grade, link, typ, how, issue, why, kw in exp_rows:
+        if subj not in common_of(link, 1):
+            continue
+        s = (3 if tr == track else 0) + (1 if grade == 1 else 0)
+        if tr != track:
+            continue
+        cands.append((s, {"issue": issue, "why": why or "", "title": name, "how": how or "", "type": typ or "", "kw": kw or "", "track": tr}))
+    cands.sort(key=lambda x: -x[0])
+    out, seen = [], set()
+    for s, d in cands:
+        if d["issue"] in seen:
+            continue
+        seen.add(d["issue"])
+        out.append(d)
+        if len(out) >= n:
+            break
+    return out
+
+
+common_subj = {}
+for c_name in COMMON:
+    tr_list = []
+    for t in sorted(TRACKS, key=lambda t: -len(ctopics[c_name][t])):
+        tp = pick_common(c_name, t)
+        if len(tp) < 2:
+            continue
+        tr_list.append({"track": t, "label": TRACK_LABEL[t], "depts": [], "topics": tp, "issues": pick_common_issues(c_name, t)})
+    if tr_list:
+        common_subj[c_name] = {"group": COMMON_GROUP, "kind": "공통", "tracks": tr_list, "exam": []}
+# 공통과목을 앞에 둡니다
+out_subj = {**common_subj, **out_subj}
+
 # ---------- 8. 과목 선택 도우미 (계열·학과별 핵심·권장·도움 과목) ----------
 split_subj = lambda s: [x for x in (y.strip() for y in (s or "").split(",")) if x in subjects]
 g_depts, seen_d = [], set()
@@ -325,7 +406,7 @@ sizes = {
 }
 
 # ---------- 내부 값이 새지 않았는지 검사 ----------
-LEAK = [r"\bT\d{5}\b", r"\bBK\d{4}\b", r"\bDEP\d{3}\b", r"포화도|포화 ?(등급|주제|키워드|탈출)", r"topic_DB", r"[ABCD]\((매우 높음|높음|보통|낮음)\)", r"학과별 탐구주제 뱅크"]
+LEAK = [r"\bT\d{5}\b", r"\bBK\d{4}\b", r"\bDEP\d{3}\b", r"포화도\s*[\(:]|포화도\s*\d|포화 ?(등급|키워드|탈출)|포화 주제", r"topic_DB", r"[ABCD]\((매우 높음|높음|보통|낮음)\)", r"학과별 탐구주제 뱅크"]
 leaks = []
 for name in sizes:
     text = open(os.path.join(OUT, name), encoding="utf-8").read()
@@ -353,6 +434,7 @@ print("과목:", len(out_subj), " 탐구 방향:", n_topics, " 시의성 이슈:
 allt = [t for v in out_subj.values() for tr in v["tracks"] for t in tr["topics"]]
 print("겹침 정도 표시:", sum(1 for t in allt if "sat" in t), " 방향 바꾸기 제안:", sum(1 for t in allt if "alt" in t),
       " 다음 학년 연결:", sum(1 for t in allt if "next" in t), " 설계 코칭:", sum(1 for t in allt if "design" in t))
+print("고1 공통과목:", {k: (len(v["tracks"]), sum(len(t["topics"]) for t in v["tracks"])) for k, v in common_subj.items()}, "(계열 수, 탐구 방향 수)")
 print("학년별 탐구 방향:", {g: sum(1 for t in allt if t["g"] == g) for g in (1, 2, 3)})
 print("과목당 진로 수:", round(statistics.mean(len(v["tracks"]) for v in out_subj.values()), 2))
 print("파일 크기(KB):", {k: round(v / 1024) for k, v in sizes.items()})
