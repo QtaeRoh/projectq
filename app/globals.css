@@ -204,6 +204,8 @@ footer { color: var(--soft); font-size: 13px; }
 .login .help { margin: -4px 0 14px; font-size: 13px; }
 .login .save { width: 100%; min-height: 48px; }
 .login .msg { margin: 14px 0 0; font-size: 14px; background: var(--pink); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; color: var(--ink); }
+.login .msg.deny { border: 1.5px solid var(--red); }
+.login .msg.deny b { display: block; font-size: 17px; color: var(--red-ink); margin-bottom: 4px; }
 .login .back { display: inline-block; margin-top: 16px; font-size: 14px; }
 
 @media (max-width: 980px) {
