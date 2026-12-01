@@ -18,6 +18,7 @@
 
 ## 폴더
 - `components/Landing.tsx` — 첫 화면(`/`, 서비스 소개). 예시 주제는 `app/page.tsx`가 빌드할 때 `public/data/`에서 읽습니다. 로그인 메일 링크로 돌아오면 `/explore`로 넘깁니다.
+- `components/Invite.tsx`(`/invite` 초대하기) — 가입은 초대받은 사람만 할 수 있습니다. 회원이 가입할 사람의 이메일 주소로 초대 번호(`invites` 표, `create_invite` 함수)를 만들고, 로그인 화면에서 그 주소와 번호를 함께 넣어야 새 계정이 생깁니다. 검사는 `auth.users`의 가입 전 트리거(`require_invite`)가 하므로 화면에서 우회할 수 없습니다. Supabase 대시보드에서 회원을 직접 만들 때도 먼저 `invites`에 행을 넣어야 합니다.
 - `components/Explorer.tsx` — 주제 찾기 화면(`/explore`: 진로 설정, 맞춤 추천, 과목 보드, 결과)
 - `lib/plans.ts` — 요금제·월 한도·모델. **가격을 바꾸면 예산 시트와 docs/BUSINESS.md도 함께 고칩니다.**
 - `lib/recommend.ts` — 규칙 기반 맞춤 랭킹 + AI 추천 프롬프트
