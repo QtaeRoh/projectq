@@ -356,3 +356,7 @@ button.tag { background: transparent; font: inherit; font-size: 13px; min-height
 .morebtn { display: block; width: 100%; margin-top: 4px; background: var(--card); }
 .brand { display: inline-flex; align-items: center; min-height: 40px; }
 .flowlink { display: inline-flex; align-items: center; min-height: 44px; }
+
+/* 고1 공통과목 */
+.grp.common { border-color: var(--pen); border-width: 2px; }
+.hint.divider { margin: 6px 0 2px; }

@@ -22,7 +22,7 @@
 - `lib/recommend.ts` — 규칙 기반 맞춤 랭킹 + AI 추천 프롬프트
 - `lib/pricing.ts` — 모델 단가(원가 기록용)
 - `public/data/` — 사이트 데이터. `scripts/build_data.py`가 통합 주제 DB에서 생성합니다(직접 고치지 않습니다).
-  - `subjects.json` 과목×진로(학과, 탐구 방향, 설계 코칭 재료, 시의성 이슈), `guide.json` 과목 선택 도우미, `flows.json` 3개년 흐름 예시, `meta.json` 자료 기준일
+  - `subjects.json` 과목×진로(학과, 탐구 방향, 설계 코칭 재료, 시의성 이슈). 선택과목 123개와 고1 공통과목 7개(`group`이 "공통과목")가 들어 있습니다. 고1 화면은 공통과목을 먼저 보여 주고, 고2·고3 화면은 선택과목만 보여 줍니다. `guide.json` 과목 선택 도우미, `flows.json` 3개년 흐름 예시, `meta.json` 자료 기준일
 - `components/Guide.tsx`(`/guide` 과목 선택 도우미, 로그인 없이 사용), `components/FlowView.tsx`(`/flow` 3개년 탐구 흐름), `components/SiteHeader.tsx`(공통 머리말)
 
 ## 데이터 갱신 (엔진)
