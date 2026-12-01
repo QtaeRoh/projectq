@@ -498,3 +498,13 @@ button.tag { background: transparent; font: inherit; font-size: 13px; min-height
 @media (prefers-reduced-motion: reduce) {
   .prog .track i { transition: none; }
 }
+
+/* 로그인 회원 화면 다듬기 */
+.aibox { display: grid; gap: 4px; justify-items: end; }
+.quota { font-size: 13px; color: var(--soft); }
+.quota b { color: var(--ink); }
+.aibtn.out:disabled { cursor: not-allowed; animation: none; background-image: none; background: var(--soft); }
+.acct { margin: 0; min-height: 46px; display: flex; align-items: center; }
+.linkerr { background: var(--pink); border-bottom: 2px solid var(--red); padding-top: 12px; padding-bottom: 12px; font-size: 15px; }
+.linkerr .link { min-height: 32px; margin-left: 6px; }
+@media (max-width: 600px) { .aibox { justify-items: stretch; width: 100%; } }

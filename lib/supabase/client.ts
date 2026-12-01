@@ -1,6 +1,10 @@
 "use client";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
+const hash = typeof window === "undefined" ? "" : window.location.hash;
+export const arrivedByLink = /access_token=/.test(hash);
+export const linkFailed = /error(_code|_description)?=/.test(hash);
+
 let client: SupabaseClient | null = null;
 
 // 환경 변수가 없으면 null을 돌려 로그인 없이 로컬 모드로 동작합니다.

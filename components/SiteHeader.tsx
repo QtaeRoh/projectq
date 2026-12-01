@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { getSupabase } from "@/lib/supabase/client";
+import { clearLocal, rememberPage } from "@/lib/store";
 
 const PLAN_LABEL: Record<string, string> = { free: "무료", basic: "베이직", premium: "프리미엄" };
 const NAV: [string, string][] = [
@@ -46,10 +47,10 @@ export default function SiteHeader({ current, title, lead }: { current: string; 
               <>
                 {plan && <span className="plan">{PLAN_LABEL[plan] ?? plan}</span>}
                 <span className="email">{session.user.email}</span>
-                <button onClick={() => sb.auth.signOut()}>로그아웃</button>
+                <button onClick={async () => { await sb.auth.signOut(); clearLocal(); window.location.href = "/"; }}>로그아웃</button>
               </>
             ) : (
-              <a href="/login">로그인</a>
+              <a href="/login" onClick={rememberPage}>로그인</a>
             ))}
           </div>
         </div>

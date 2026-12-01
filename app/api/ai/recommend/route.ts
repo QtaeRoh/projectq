@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { getAdmin, userFromRequest } from "@/lib/supabase/admin";
-import { limitsFor, recommendModelFor, type PlanId, type PriceTier } from "@/lib/plans";
+import { limitsFor, monthStart, planOf, recommendModelFor } from "@/lib/plans";
 import { buildCandidates, buildIngredients, recommendPrompt, type Candidate } from "@/lib/recommend";
 import { costUsd } from "@/lib/pricing";
 import { loadKeywords, overlapOf } from "@/lib/overlap";
@@ -60,12 +60,6 @@ const SCHEMA = {
   additionalProperties: false,
 };
 
-function monthStart() {
-  // 한국 시간 기준 이번 달 1일 0시
-  const now = new Date(Date.now() + 9 * 3600_000);
-  return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1) - 9 * 3600_000).toISOString();
-}
-
 interface Out {
   title: string;
   reason: string;
@@ -87,10 +81,7 @@ export async function POST(req: Request) {
   ]);
   if (!profile) return NextResponse.json({ error: "프로필을 먼저 저장해 주세요." }, { status: 400 });
 
-  const active = sub?.status === "active";
-  const plan = (active ? sub?.plan : "free") as PlanId;
-  const couponValid = sub?.price_tier === "coupon" && (!sub.coupon_until || new Date(sub.coupon_until) >= new Date());
-  const tier: PriceTier = couponValid ? "coupon" : "list";
+  const { plan, tier } = planOf(sub);
   const limit = limitsFor(plan, tier).recommend;
 
   const { count } = await admin

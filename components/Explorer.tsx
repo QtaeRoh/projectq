@@ -1,12 +1,13 @@
 "use client";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
-import { getSupabase } from "@/lib/supabase/client";
+import { arrivedByLink, getSupabase, linkFailed } from "@/lib/supabase/client";
+import { limitsFor, monthStart, planOf } from "@/lib/plans";
 import { buildCandidates } from "@/lib/recommend";
 import SiteHeader from "@/components/SiteHeader";
 import Meter from "@/components/Meter";
 import { STAGES, stages } from "@/lib/design";
-import { EMPTY_PROFILE as EMPTY, MAX_PICKS, load, save, type Pick } from "@/lib/store";
+import { EMPTY_PROFILE as EMPTY, MAX_PICKS, load, rememberPage, save, takeAfterLogin, type Pick } from "@/lib/store";
 import { OVERLAP, TRACKS, topicKey, trackLabel, type DataMeta, type Issue, type Profile, type SubjectsFile, type Topic, type TrackData } from "@/lib/types";
 
 const ORDER = ["국어", "수학", "영어", "사회", "과학", "기술·가정/정보", "교양", "예술", "체육", "제2외국어/한문"];
@@ -59,7 +60,12 @@ function competencyQs(subject: string, issue: Issue, t: TrackData): [string, str
 export default function Explorer() {
   const sb = getSupabase();
   const [data, setData] = useState<SubjectsFile | null>(null);
-  const [session, setSession] = useState<Session | null>(null);
+  // undefined: 로그인 여부를 아직 확인하는 중
+  const [session, setSession] = useState<Session | null | undefined>(sb ? undefined : null);
+  const [synced, setSynced] = useState(false); // 계정 값을 다 받아 왔는지
+  const [usage, setUsage] = useState<{ used: number; limit: number } | null>(null); // 이번 달 AI 추천 사용
+  const [linkErr, setLinkErr] = useState(false);
+  const greeted = useRef(false);
   const [meta, setMeta] = useState<DataMeta | null>(null);
   const [profile, setProfile] = useState<Profile>(EMPTY);
   const [draft, setDraft] = useState({ track: "", dept: "", keywords: "" });
@@ -92,6 +98,7 @@ export default function Explorer() {
     setTrack(v.t ?? null);
     setOpenGroups(v.o ?? {});
     setRestored(true);
+    setLinkErr(linkFailed);
     if (!sb) return;
     sb.auth.getSession().then(({ data }) => setSession(data.session));
     const { data: sub } = sb.auth.onAuthStateChange((_e, s) => setSession(s));
@@ -101,29 +108,69 @@ export default function Explorer() {
     if (restored) save("view", { s: subjectSel, t: track, o: openGroups });
   }, [restored, subjectSel, track, openGroups]);
 
-  // 로그인 회원은 서버 값으로 덮어씁니다
+  // 로그인 회원은 계정 값을 씁니다. 로그인 전에 담아 둔 내용은 계정이 비어 있을 때만 계정으로 옮깁니다.
+  const uid = session?.user.id;
   useEffect(() => {
-    if (!sb || !session) return;
-    const uid = session.user.id;
-    sb.from("profiles").select("grade,track,dept,keywords,subjects").eq("id", uid).single().then(({ data }) => {
-      if (!data) return;
-      const p = data as Profile;
-      setProfile(p);
-      setDraft({ track: p.track, dept: p.dept, keywords: p.keywords });
-    });
-    sb.from("picks").select("topic_key,title,subject,track,grade").eq("user_id", uid).then(({ data }) => {
-      if (data) setPicks(data.map((r) => ({ k: r.topic_key, t: r.title, s: r.subject, tr: r.track, g: r.grade ?? undefined })));
-    });
+    if (!sb || !uid) return setSynced(false);
+    let live = true;
+    (async () => {
+      const localP = load<Profile>("profile", EMPTY);
+      const localPicks = load<Pick[]>("picks", []);
+      const [{ data: pr }, { data: pk }, { data: sub }, { count }] = await Promise.all([
+        sb.from("profiles").select("grade,track,dept,keywords,subjects").eq("id", uid).single(),
+        sb.from("picks").select("topic_key,title,subject,track,grade").eq("user_id", uid),
+        sb.from("subscriptions").select("plan,price_tier,status,coupon_until").eq("user_id", uid).single(),
+        sb.from("ai_usage").select("id", { count: "exact", head: true }).eq("user_id", uid).eq("feature", "recommend").eq("counted", true).gte("created_at", monthStart()),
+      ]);
+      if (!live) return;
+      let moved = false;
+      let p = pr as Profile | null;
+      if (p && !p.track && !p.subjects.length && (localP.track || localP.subjects.length)) {
+        const { error } = await sb.from("profiles").upsert({ id: uid, ...localP, updated_at: new Date().toISOString() });
+        if (!error) {
+          p = localP;
+          moved = true;
+        }
+      }
+      let list: Pick[] | null = pk ? pk.map((r) => ({ k: r.topic_key, t: r.title, s: r.subject, tr: r.track, g: r.grade ?? undefined })) : null;
+      if (pk && !pk.length && localPicks.length) {
+        const mine = localPicks.slice(0, MAX_PICKS);
+        const { error } = await sb.from("picks").insert(mine.map((x) => ({ user_id: uid, topic_key: x.k, title: x.t, subject: x.s, track: x.tr, grade: x.g ?? null, stages: x.st ?? 0 })));
+        if (!error) {
+          list = mine;
+          moved = true;
+        }
+      }
+      if (!live) return;
+      if (p) {
+        setProfile(p);
+        setDraft({ track: p.track, dept: p.dept, keywords: p.keywords });
+      }
+      if (list) setPicks(list);
+      const { plan, tier } = planOf(sub);
+      setUsage({ used: count ?? 0, limit: limitsFor(plan, tier).recommend });
+      setSynced(true);
+      if (greeted.current) return;
+      greeted.current = true;
+      if (moved) setNote("로그인 전에 담아 둔 내용을 계정으로 옮겼습니다.");
+      else if (arrivedByLink) setNote("로그인되었습니다.");
+      // 로그인하러 가기 전에 보던 화면으로 돌아갑니다
+      const next = arrivedByLink ? takeAfterLogin() : "";
+      if (next && next !== "/") window.location.replace(next);
+    })();
     // 받은 AI 추천은 계정에 보관되어 있습니다(새로 고쳐도 남습니다)
     sb.from("ai_recs").select("title,base_title,subject,track,sat,reason,question,issue,unit,fresh").eq("user_id", uid).order("created_at", { ascending: false }).limit(60).then(({ data }) => {
-      if (!data) return;
+      if (!data || !live) return;
       const kept: AiPick[] = data.map((r) => ({
         title: r.title, reason: r.reason, question: r.question, fresh: r.fresh, issue: r.issue ?? undefined, unit: r.unit ?? undefined,
         base: { title: r.base_title, subj: r.subject, track: r.track, sat: (r.sat ?? undefined) as 0 | 1 | 2 | undefined },
       }));
       setAi((a) => ({ ...a, picks: kept }));
     });
-  }, [sb, session]);
+    return () => {
+      live = false;
+    };
+  }, [sb, uid]);
 
   // 알림은 잠시 보였다가 사라집니다
   useEffect(() => {
@@ -239,16 +286,18 @@ export default function Explorer() {
   }, [refreshRates]);
 
   async function runAi() {
-    if (!sb || !session) return setAi({ loading: false, picks: [], msg: "AI 추천은 로그인 후 쓸 수 있습니다." });
+    if (!sb || !session) return setAi({ loading: false, picks: [], msg: "AI 추천은 로그인 후 쓸 수 있습니다. 지금 담은 과목과 진로는 로그인하면 계정으로 옮겨집니다." });
     setAi((a) => ({ ...a, loading: true, msg: "" }));
     try {
       const res = await fetch("/api/ai/recommend", { method: "POST", headers: { authorization: `Bearer ${session.access_token}` } });
       const j = await res.json();
+      if (typeof j.used === "number" && typeof j.limit === "number") setUsage({ used: j.used, limit: j.limit });
+      if (res.status === 401) return setAi((a) => ({ ...a, loading: false, msg: "로그인이 풀렸습니다. 다시 로그인해 주세요." }));
       if (!res.ok) return setAi((a) => ({ ...a, loading: false, msg: j.error ?? "AI 추천을 불러오지 못했습니다." }));
       const fresh = j.picks as AiPick[];
       setNew(fresh.map((x) => x.base.title));
       // 새로 받은 추천을 앞에 두고, 전에 받은 추천은 그대로 둡니다
-      setAi((a) => ({ loading: false, picks: [...fresh, ...a.picks.filter((o) => !fresh.some((n) => n.base.title === o.base.title))], msg: `추천 ${fresh.length}개를 받았습니다. 받은 추천은 계정에 보관됩니다. 이번 달 ${j.used}/${j.limit}회 사용했습니다.` }));
+      setAi((a) => ({ loading: false, picks: [...fresh, ...a.picks.filter((o) => !fresh.some((n) => n.base.title === o.base.title))], msg: `추천 ${fresh.length}개를 받았습니다. 받은 추천은 계정에 보관됩니다.` }));
     } catch {
       setAi((a) => ({ ...a, loading: false, msg: "AI 추천을 불러오지 못했습니다. 연결 상태를 확인한 뒤 다시 시도해 주세요." }));
     }
@@ -348,6 +397,8 @@ export default function Explorer() {
   const done1 = !!profile.track;
   const done2 = profile.subjects.length > 0;
   const showForm = editing || !done1;
+  const acctLoading = !!sb && (session === undefined || (!!session && !synced)); // 계정 값을 받아 오는 동안에는 빈 양식을 보여 주지 않습니다
+  const aiOut = !!usage && usage.used >= usage.limit;
   const stepState = (done: boolean, active: boolean) => (done ? "done" : active ? "now" : "todo");
 
   return (
@@ -369,13 +420,24 @@ export default function Explorer() {
         </div>
       </nav>
 
+      {linkErr && (
+        <div className="band linkerr" role="alert">
+          <div className="wrap">
+            <b>로그인하지 못했습니다.</b> 로그인 링크가 만료되었거나 이미 사용되었습니다. <a href="/login">로그인 링크 다시 받기</a>
+            <button className="link" onClick={() => setLinkErr(false)}>닫기</button>
+          </div>
+        </div>
+      )}
+
       <section className="band me" id="s1">
         <div className="wrap">
-          {showForm ? (
+          {acctLoading ? (
+            <p className="who acct" role="status">계정에 저장된 내 진로를 불러오는 중입니다.</p>
+          ) : showForm ? (
             <>
               <div className="mehead">
                 <h2>내 진로 설정</h2>
-                <span className="who">{session ? "계정별로 저장됩니다" : "로그인하지 않으면 이 기기에만 저장됩니다"}</span>
+                <span className="who">{session ? "계정별로 저장됩니다" : sb ? <>로그인하지 않으면 이 기기에만 저장됩니다. <a href="/login" onClick={rememberPage}>로그인하기</a></> : "이 기기에만 저장됩니다"}</span>
               </div>
               <form
                 className="pf"
@@ -490,7 +552,16 @@ export default function Explorer() {
                 </div>
               </div>
               {done2 && !noData && (
-                <button className="aibtn" onClick={runAi} disabled={ai.loading}>{ai.loading ? "AI가 고르는 중…" : "AI 맞춤 추천 받기"}</button>
+                <div className="aibox">
+                  <button className={`aibtn${aiOut ? " out" : ""}`} onClick={runAi} disabled={ai.loading || aiOut}>{ai.loading ? "AI가 고르는 중…" : "AI 맞춤 추천 받기"}</button>
+                  {session && usage && (
+                    <small className="quota">
+                      이번 달 AI 추천 <b>{usage.used} / {usage.limit}회</b>
+                      {aiOut && " · 다음 달 1일에 다시 채워집니다"}
+                    </small>
+                  )}
+                  {session === null && sb && <small className="quota">로그인 후 쓸 수 있습니다</small>}
+                </div>
               )}
             </div>
 
@@ -534,7 +605,7 @@ export default function Explorer() {
             {ai.msg && (
               <p className="aimsg" role="status">
                 {ai.msg}
-                {!session && sb && <> <a href="/login">로그인하기</a></>}
+                {!session && sb && <> <a href="/login" onClick={rememberPage}>로그인하기</a></>}
               </p>
             )}
             {ai.loading && (
@@ -592,7 +663,7 @@ export default function Explorer() {
                 <input aria-label="점검할 주제" placeholder="예: 항생제 내성균 증가 추이를 지수함수로 비교" maxLength={80} value={mine} onChange={(e) => setMine(e.target.value)} />
                 <button className="save" type="submit" disabled={chk.loading}>{chk.loading ? "점검하는 중…" : "점검하기"}</button>
               </div>
-              {chk.msg && <p className="aimsg" role="status">{chk.msg}{!session && sb && chk.title && <> <a href="/login">로그인하기</a></>}</p>}
+              {chk.msg && <p className="aimsg" role="status">{chk.msg}{!session && sb && chk.title && <> <a href="/login" onClick={rememberPage}>로그인하기</a></>}</p>}
               {chk.sat !== undefined && (
                 <div className="checkres" role="status" key={chk.title}>
                   <b className="q">「{chk.title}」</b>
