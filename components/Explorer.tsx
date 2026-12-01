@@ -250,7 +250,7 @@ export default function Explorer() {
   }
 
   // 겹침 정도(앞선 학생 기록 기준)와 회원 선택 현황을 함께 보여 줍니다
-  function RateRow({ title, subj, tr, sat }: { title: string; subj: string; tr: string; sat?: 0 | 1 | 2 }) {
+  function rateRow(title: string, subj: string, tr: string, sat?: 0 | 1 | 2) {
     const k = topicKey(title);
     const on = picks.some((p) => p.k === k);
     const r = rates[k];
@@ -308,11 +308,11 @@ export default function Explorer() {
       <nav className="steps" aria-label="진행 단계">
         <div className="wrap">
           <a href="#s1" className={`step ${stepState(done1, true)}`}><i>1</i>내 진로{done1 && <small>완료</small>}</a>
-          <span className="dash" aria-hidden="true" />
-          <a href="#s2" className={`step ${stepState(done2, done1)}`}><i>2</i>{boardName}{done2 && <small>{profile.subjects.length}개 담음</small>}</a>
-          <span className="dash" aria-hidden="true" />
+          <span className={`dash${done1 ? " on" : ""}`} aria-hidden="true" />
+          <a href="#s2" className={`step ${stepState(done2, done1)}`}><i>2</i>{boardName}{done2 && <small key={profile.subjects.length} className="bump">{profile.subjects.length}개 담음</small>}</a>
+          <span className={`dash${done2 ? " on" : ""}`} aria-hidden="true" />
           <a href="#s3" className={`step ${stepState(false, done1 && done2)}`}><i>3</i>추천 주제</a>
-          <a href="#mine" className="count">내가 고른 주제 <b>{picks.length} / {MAX_PICKS}</b></a>
+          <a href="#mine" className="count">내가 고른 주제 <b key={picks.length} className="bump">{picks.length} / {MAX_PICKS}</b></a>
         </div>
       </nav>
 
@@ -468,7 +468,7 @@ export default function Explorer() {
             )}
             {ai.loading && (
               <div className="reclist" aria-hidden="true">
-                {[0, 1, 2].map((i) => <div className="rc skel" key={i}><span /><span /><span /></div>)}
+                {[0, 1, 2].map((i) => <div className="rc skel" key={i} style={{ "--i": i } as React.CSSProperties}><span /><span /><span /></div>)}
               </div>
             )}
             {ai.picks.length > 0 && (
@@ -479,8 +479,8 @@ export default function Explorer() {
             )}
             {ai.picks.length > 0 && (
               <div className="reclist">
-                {ai.picks.map((p) => (
-                  <div className="rc ai" key={p.base.title}>
+                {ai.picks.map((p, i) => (
+                  <div className={`rc ai${newOnes.includes(p.base.title) ? " fresh" : ""}`} key={p.base.title} style={{ "--i": Math.min(i, 6) } as React.CSSProperties}>
                     <span className="lab"><span aria-hidden="true">👍</span> 추천{newOnes.includes(p.base.title) && " · 방금 받음"}</span>
                     <h4>{p.title}</h4>
                     <div className="meta">
@@ -496,7 +496,7 @@ export default function Explorer() {
                     </div>
                     <p className="why2">{p.reason}</p>
                     <dl><dt>진로역량 질문</dt><dd>{p.question}</dd></dl>
-                    <RateRow title={p.base.title} subj={p.base.subj} tr={p.base.track} sat={p.base.sat} />
+                    {rateRow(p.base.title, p.base.subj, p.base.track, p.base.sat)}
                   </div>
                 ))}
               </div>
@@ -504,12 +504,12 @@ export default function Explorer() {
 
             {ai.picks.length > 0 && recs.length > 0 && <h3 className="kept">더 살펴볼 주제</h3>}
             <div className="reclist">
-              {recs.map((x) => (
-                <div className="rc" key={x.title}>
+              {recs.map((x, i) => (
+                <div className="rc" key={x.title} style={{ "--i": i } as React.CSSProperties}>
                   <div className="meta"><button className="tag red" onClick={() => viewSubject(x.subj)}>{x.subj}</button><span className="tag">{x.kind === "issue" ? "시의성 주제" : "교과 탐구"}</span></div>
                   <h4>{x.title}</h4>
                   <p className="why2">{x.why.join(" · ") || "교과 연계 주제"}</p>
-                  <RateRow title={x.title} subj={x.subj} tr={x.track} sat={x.sat} />
+                  {rateRow(x.title, x.subj, x.track, x.sat)}
                 </div>
               ))}
             </div>
@@ -563,7 +563,7 @@ export default function Explorer() {
                   <button key={t.track} className="tab" role="tab" aria-selected={t.track === view.cur.track} onClick={() => setTrack(t.track)}>{t.label}</button>
                 ))}
               </div>
-              <div className="cols">
+              <div className="cols swap" key={`${subject}|${view.cur.track}`}>
                 <div className="sec">
                   <h3>추천 방향</h3>
                   <p className="lead">{view.cur.label} 계열에서 이 과목을 어떻게 살리면 좋은지 정리했습니다.</p>
@@ -590,7 +590,7 @@ export default function Explorer() {
                       {x.alt && <p className="altnote"><b>방향을 바꾼다면</b> {x.alt}</p>}
                       {x.next && <p className="nextstep"><b>다음 학년에 이어 가기</b> {x.next}</p>}
                       <Coach x={x} />
-                      <RateRow title={x.t} subj={subject} tr={view.cur.track} sat={x.sat} />
+                      {rateRow(x.t, subject, view.cur.track, x.sat)}
                     </div>
                   ))}
                 </div>
@@ -603,7 +603,7 @@ export default function Explorer() {
                       <div className="body">
                         <p className="how"><b>탐구 질문</b> {i.title}</p>
                         <ol className="qs">{competencyQs(subject, i, view.cur).map(([k, qq]) => <li key={k}><span>{k}</span><div>{qq}</div></li>)}</ol>
-                        <RateRow title={i.title} subj={subject} tr={view.cur.track} />
+                        {rateRow(i.title, subject, view.cur.track)}
                       </div>
                     </div>
                   )) : <p className="empty">이 계열과 바로 이어지는 최근 이슈는 아직 정리되지 않았습니다.</p>}

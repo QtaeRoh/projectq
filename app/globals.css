@@ -360,3 +360,63 @@ button.tag { background: transparent; font: inherit; font-size: 13px; min-height
 /* 고1 공통과목 */
 .grp.common { border-color: var(--pen); border-width: 2px; }
 .hint.divider { margin: 6px 0 2px; }
+
+/* 움직임: 마킹하는 손맛과 진행 상황이 보이게 합니다. 움직임 줄이기 설정에서는 모두 끕니다. */
+@media (prefers-reduced-motion: no-preference) {
+  /* 누르는 느낌 */
+  .chip, .pick, .aibtn, .save, .tab, .dept, .copy, .seg button, .gset button { transition: transform 0.12s, background 0.15s, border-color 0.15s, color 0.15s, box-shadow 0.15s; }
+  .chip:active, .pick:active, .aibtn:active, .save:active, .tab:active, .dept:active, .copy:active { transform: scale(0.96); }
+
+  /* 마킹: 사인펜으로 칸을 채우듯 안쪽에서 번집니다 */
+  .chip i { position: relative; overflow: hidden; transition: border-color 0.15s; }
+  .chip i::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: var(--bg); transform: scale(0); transition: transform 0.26s cubic-bezier(0.3, 1.5, 0.5, 1); }
+  .chip[aria-pressed="true"] i { background: transparent; }
+  .chip[aria-pressed="true"] i::after { transform: scale(1.15); }
+  .chip:hover:not([aria-pressed="true"]) i { background: var(--line); }
+  .grp.open .chips { animation: drop 0.22s ease-out; }
+  .ms { animation: pop 0.28s cubic-bezier(0.3, 1.5, 0.5, 1); }
+
+  /* 단계 줄: 앞 단계를 마치면 이음선이 채워집니다 */
+  .steps .dash { position: relative; overflow: hidden; }
+  .steps .dash::after { content: ""; position: absolute; inset: 0; background: var(--pen); transform: scaleX(0); transform-origin: left; transition: transform 0.45s ease-out; }
+  .steps .dash.on::after { transform: scaleX(1); }
+  .step { transition: background 0.25s, border-color 0.25s, color 0.25s; }
+  .step.now i { animation: ring 1.8s ease-out infinite; }
+  .bump { display: inline-block; animation: pop 0.32s cubic-bezier(0.3, 1.5, 0.5, 1); }
+
+  /* 추천 카드: 차례로 올라오고, 올려 두면 살짝 뜹니다 */
+  .rc { animation: rise 0.36s ease-out backwards; animation-delay: calc(var(--i, 0) * 60ms); transition: transform 0.18s, box-shadow 0.18s, border-color 0.18s; }
+  .rc.fresh { animation: rise 0.36s ease-out backwards, glow 1.6s ease-out 0.3s; animation-delay: calc(var(--i, 0) * 60ms), calc(var(--i, 0) * 60ms + 0.3s); }
+  .card, .issue, .flow, .fcard, .lv { transition: transform 0.18s, box-shadow 0.18s; }
+  .cols.swap { animation: fade 0.25s ease-out; }
+  .rate .bar i { transform-origin: left; animation: grow 0.6s ease-out backwards; transition: width 0.4s; }
+  .pick[aria-pressed="true"] { animation: pop 0.28s cubic-bezier(0.3, 1.5, 0.5, 1); }
+  .mine li { animation: rise 0.28s ease-out backwards; }
+  .coach[open] > :not(summary) { animation: drop 0.24s ease-out; }
+  .coach summary::after { content: "＋"; margin-left: auto; transition: transform 0.2s; }
+  .coach[open] summary::after { transform: rotate(45deg); }
+
+  /* AI가 고르는 동안: 답안지 판독기처럼 한 줄이 지나갑니다 */
+  .rc.skel { position: relative; overflow: hidden; }
+  .rc.skel::after { content: ""; position: absolute; top: 0; bottom: 0; left: 0; width: 3px; background: var(--red); box-shadow: 0 0 12px 2px var(--red); animation: scan 1.4s ease-in-out infinite; animation-delay: calc(var(--i, 0) * 0.15s); }
+  .aibtn:disabled { background-image: linear-gradient(100deg, transparent 30%, light-dark(rgba(255, 255, 255, 0.25), rgba(0, 0, 0, 0.2)) 50%, transparent 70%); background-size: 200% 100%; animation: sheen 1.2s linear infinite; }
+
+  /* 알림 */
+  #toast { translate: 0 10px; transition: opacity 0.2s, translate 0.25s cubic-bezier(0.3, 1.4, 0.5, 1); }
+  #toast.on { translate: 0 0; }
+}
+@media (prefers-reduced-motion: no-preference) and (hover: hover) {
+  .rc:hover, .card:hover, .flow:hover { transform: translateY(-3px); box-shadow: 0 8px 20px var(--shadow); }
+  .rc:hover { border-color: var(--red); }
+  .rc.ai:hover { border-color: var(--pen); }
+  .rc.skel:hover { transform: none; box-shadow: none; }
+}
+@keyframes rise { from { opacity: 0; transform: translateY(10px); } }
+@keyframes drop { from { opacity: 0; transform: translateY(-6px); } }
+@keyframes fade { from { opacity: 0; } }
+@keyframes pop { 0% { transform: scale(0.85); } 60% { transform: scale(1.06); } 100% { transform: scale(1); } }
+@keyframes grow { from { transform: scaleX(0); } }
+@keyframes ring { 0% { box-shadow: 0 0 0 0 var(--on-red); } 70%, 100% { box-shadow: 0 0 0 7px transparent; } }
+@keyframes glow { 0% { box-shadow: 0 0 0 0 var(--pen); } 100% { box-shadow: 0 0 0 10px transparent; } }
+@keyframes scan { 0% { left: 0; } 50% { left: calc(100% - 3px); } 100% { left: 0; } }
+@keyframes sheen { from { background-position: 200% 0; } to { background-position: -200% 0; } }
