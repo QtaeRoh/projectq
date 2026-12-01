@@ -139,7 +139,7 @@ export default function FlowView() {
           {picks.length === 0 ? (
             <div className="guide">
               <b>아직 고른 주제가 없습니다</b>
-              <p><a href="/">주제 찾기</a>에서 마음에 드는 주제를 고르면 이 화면에 학년별로 놓입니다. 아래 예시 흐름을 먼저 살펴보아도 좋습니다.</p>
+              <p><a href="/explore">주제 찾기</a>에서 마음에 드는 주제를 고르면 이 화면에 학년별로 놓입니다. 아래 예시 흐름을 먼저 살펴보아도 좋습니다.</p>
             </div>
           ) : (
             <>

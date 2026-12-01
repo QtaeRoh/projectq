@@ -6,14 +6,15 @@ import { clearLocal, rememberPage } from "@/lib/store";
 
 const PLAN_LABEL: Record<string, string> = { free: "무료", basic: "베이직", premium: "프리미엄" };
 const NAV: [string, string][] = [
-  ["/", "주제 찾기"],
+  ["/explore", "주제 찾기"],
   ["/guide", "과목 선택 도우미"],
   ["/flow", "3개년 탐구 흐름"],
   ["/box", "내 탐구 보관함"],
 ];
 
 // 모든 화면이 함께 쓰는 적색 띠: 서비스 이름, 메뉴, 로그인 상태
-export default function SiteHeader({ current, title, lead }: { current: string; title: string; lead?: string }) {
+// children을 주면 제목 대신 그 내용을 띠 안에 넣습니다(첫 화면)
+export default function SiteHeader({ current, title, lead, children }: { current: string; title?: string; lead?: string; children?: React.ReactNode }) {
   const sb = getSupabase();
   const [session, setSession] = useState<Session | null>(null);
   const [plan, setPlan] = useState("");
@@ -54,8 +55,7 @@ export default function SiteHeader({ current, title, lead }: { current: string; 
             ))}
           </div>
         </div>
-        <h1>{title}</h1>
-        {lead && <p>{lead}</p>}
+        {children ?? <><h1>{title}</h1>{lead && <p>{lead}</p>}</>}
       </div>
     </header>
   );

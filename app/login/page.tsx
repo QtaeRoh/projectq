@@ -13,7 +13,7 @@ export default function LoginPage() {
   useEffect(() => {
     if (!sb) return;
     sb.auth.getSession().then(({ data }) => {
-      if (data.session) window.location.replace(load<string>("afterLogin", "") || "/");
+      if (data.session) window.location.replace(load<string>("afterLogin", "") || "/explore");
     });
   }, [sb]);
 
@@ -53,7 +53,7 @@ export default function LoginPage() {
           </form>
           {msg && <p className="msg" role="status">{msg}</p>}
         </div>
-        <a className="back" href="/">로그인 없이 둘러보기</a>
+        <a className="back" href="/explore">로그인 없이 둘러보기</a>
       </main>
     </div>
   );

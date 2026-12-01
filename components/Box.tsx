@@ -80,7 +80,7 @@ export default function Box() {
             <div className="guide">
               <b>아직 고른 주제가 없습니다</b>
               <p>주제 찾기에서 마음에 드는 주제의 「이 주제 선택」을 누르면 여기에 모입니다.</p>
-              <a className="flowlink" href="/">주제 찾으러 가기</a>
+              <a className="flowlink" href="/explore">주제 찾으러 가기</a>
             </div>
           )}
 
