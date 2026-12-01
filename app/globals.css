@@ -508,3 +508,82 @@ button.tag { background: transparent; font: inherit; font-size: 13px; min-height
 .linkerr { background: var(--pink); border-bottom: 2px solid var(--red); padding-top: 12px; padding-bottom: 12px; font-size: 15px; }
 .linkerr .link { min-height: 32px; margin-left: 6px; }
 @media (max-width: 600px) { .aibox { justify-items: stretch; width: 100%; } }
+
+/* 첫 화면(서비스 소개) */
+.lphero { display: grid; grid-template-columns: minmax(0, 6fr) minmax(0, 5fr); gap: clamp(20px, 4vw, 56px); align-items: center; padding: clamp(8px, 2vw, 28px) 0 clamp(6px, 1.5vw, 18px); }
+.lp .hero h1 { font-size: clamp(30px, 4.6vw, 52px); }
+.lp .hero p { font-size: clamp(16px, 1.5vw, 18px); }
+.lpcta { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 22px; }
+.lpbtn { display: inline-flex; align-items: center; justify-content: center; min-height: 50px; padding: 0 22px; border-radius: 10px; font-weight: 700; font-size: 16px; text-decoration: none; border: 1.5px solid currentColor; color: inherit; }
+.lpbtn.main { background: var(--on-red); color: var(--red-ink); border-color: var(--on-red); }
+.lp .hero .lpnote { font-size: 14px; opacity: 0.9; margin-top: 14px; }
+.lpsheet { background: var(--bg); color: var(--ink); border-radius: 12px; padding: 16px; box-shadow: 0 14px 34px var(--shadow); display: grid; gap: 12px; }
+.lpmarks { display: flex; flex-wrap: wrap; gap: 6px; }
+.lpmarks span { display: inline-flex; align-items: center; gap: 7px; border: 1.5px solid var(--line); border-radius: 999px; padding: 6px 12px 6px 9px; font-size: 14px; font-weight: 500; }
+.lpmarks i { width: 14px; height: 20px; border: 1.5px solid var(--red); border-radius: 50%; }
+.lpmarks .on { background: var(--pen); border-color: var(--pen); color: var(--bg); }
+.lpmarks .on i { background: var(--bg); border-color: var(--bg); }
+.lpcard { background: var(--card); border: 1.5px solid var(--line); border-radius: 8px; padding: 14px; display: grid; gap: 8px; align-content: start; }
+.lpcard h2, .lpcard h4 { margin: 0; font: 700 17px/1.45 "Noto Sans KR", sans-serif; letter-spacing: 0; }
+.lp .lpcard p { margin: 0; font-size: 14px; color: var(--soft); max-width: none; opacity: 1; }
+.lp .lpcard .satline { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: var(--ink); }
+.lpq b { color: var(--red-ink); margin-right: 6px; }
+.lph { font-size: clamp(24px, 3vw, 32px); font-weight: 800; margin-bottom: 18px; }
+.lpsub { font-size: 18px; font-weight: 800; margin: 28px 0 12px; }
+.lplead { margin: -8px 0 18px; color: var(--soft); max-width: 62ch; }
+.lppink { background: var(--pink); border-top: 2px solid var(--line); border-bottom: 2px solid var(--line); }
+.lpsteps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.lpsteps li { border: 1.5px solid var(--line); border-radius: 10px; padding: 18px; background: var(--card); }
+.lpsteps i { width: 30px; height: 30px; border-radius: 50%; background: var(--red); color: var(--on-red); display: grid; place-items: center; font-style: normal; font-weight: 700; font-size: 14px; margin-bottom: 10px; }
+.lpsteps b { font-size: 18px; }
+.lpsteps p, .lpfeat p, .lppages p { margin: 6px 0 0; color: var(--soft); font-size: 15px; }
+.lpfeat { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.lpfeat > div { background: var(--card); border: 1.5px solid var(--line); border-radius: 10px; padding: 18px; }
+.lpfeat b, .lppages b, .lpline b { font-size: 17px; }
+.lpfeat .locked { margin-top: 12px; }
+.lpfeat .locked span { opacity: 1; border-style: solid; color: var(--ink); font-size: 13px; padding: 2px 9px; }
+.lpmeters { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px 18px; font-size: 14px; font-weight: 700; }
+.lpmeters li { display: inline-flex; align-items: center; gap: 8px; }
+.lpmeters .meter { margin-top: 0; }
+.lpsamples { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.lppages { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+.lppages a { display: grid; gap: 4px; align-content: start; justify-items: start; border: 1.5px solid var(--line); border-radius: 10px; padding: 18px; color: var(--ink); text-decoration: none; background: var(--card); }
+.lppages a:hover { border-color: var(--red); }
+.lppages b { color: var(--red-ink); }
+.lppages .tag { margin-top: 8px; font-size: 13px; }
+.lpline { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.lpline > div { background: var(--card); border: 1.5px solid var(--pen); border-radius: 10px; padding: 18px; }
+.lpline .no { border-color: var(--line); border-style: dashed; }
+.lpline b { color: var(--pen); }
+.lpline .no b { color: var(--soft); }
+.lpline ul { margin: 10px 0 0; padding-left: 18px; font-size: 15px; }
+.lpline li { margin-bottom: 4px; }
+.lpnums { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin: 0; }
+.lpnums > div { border-top: 3px solid var(--red); padding-top: 12px; }
+.lpnums dt { font-size: 14px; font-weight: 700; color: var(--soft); }
+.lpnums dd { margin: 2px 0; font: 800 clamp(26px, 3.2vw, 36px) "Gothic A1", "Noto Sans KR", sans-serif; }
+.lpnums small { font-size: 13px; color: var(--soft); }
+.lpend { background: var(--pen); color: var(--bg); text-align: center; padding-top: clamp(32px, 5vw, 56px); padding-bottom: clamp(32px, 5vw, 56px); }
+.lpend h2 { font-size: clamp(24px, 3.2vw, 34px); font-weight: 800; }
+.lpend p { margin: 12px auto 0; max-width: 56ch; opacity: 0.92; }
+.lpend .lpcta { justify-content: center; }
+.lpend .lpbtn.main { background: var(--bg); color: var(--pen); border-color: var(--bg); }
+.lpfoot { border-top: 2px solid var(--line); font-size: 14px; }
+.lpfoot .wrap { display: flex; flex-wrap: wrap; gap: 10px 24px; align-items: center; justify-content: space-between; }
+.lpfoot nav { display: flex; flex-wrap: wrap; gap: 4px 16px; }
+.lpfoot a { display: inline-flex; align-items: center; min-height: 40px; }
+@media (max-width: 980px) {
+  .lphero { grid-template-columns: minmax(0, 1fr); }
+  .lpsamples { grid-template-columns: minmax(0, 1fr); }
+  .lppages, .lpnums { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 600px) {
+  .lpsteps, .lpfeat, .lpline, .lppages { grid-template-columns: minmax(0, 1fr); }
+  .lpbtn { flex: 1 1 100%; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .lpsheet { animation: rise 0.5s ease-out 0.1s backwards; }
+  .lpsteps li, .lpsamples .lpcard { animation: rise 0.36s ease-out backwards; animation-delay: calc(var(--i, 0) * 70ms); }
+  .lpbtn, .lppages a { transition: transform 0.15s, border-color 0.15s; }
+  .lpbtn:active { transform: scale(0.98); }
+}

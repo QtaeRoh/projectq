@@ -72,7 +72,7 @@ export default function Guide() {
       const { error } = await sb.from("profiles").upsert({ id: session.user.id, ...next, updated_at: new Date().toISOString() });
       if (error) return setMsg("저장하지 못했습니다. 잠시 뒤 다시 시도해 주세요.");
     }
-    window.location.href = "/#s2";
+    window.location.href = "/explore#s2";
   }
 
   const Chip = ({ name }: { name: string }) => (

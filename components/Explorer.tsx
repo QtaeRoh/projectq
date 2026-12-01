@@ -156,7 +156,7 @@ export default function Explorer() {
       else if (arrivedByLink) setNote("로그인되었습니다.");
       // 로그인하러 가기 전에 보던 화면으로 돌아갑니다
       const next = arrivedByLink ? takeAfterLogin() : "";
-      if (next && next !== "/") window.location.replace(next);
+      if (next && next !== "/" && next !== "/explore") window.location.replace(next);
     })();
     // 받은 AI 추천은 계정에 보관되어 있습니다(새로 고쳐도 남습니다)
     sb.from("ai_recs").select("title,base_title,subject,track,sat,reason,question,issue,unit,fresh").eq("user_id", uid).order("created_at", { ascending: false }).limit(60).then(({ data }) => {
@@ -404,7 +404,7 @@ export default function Explorer() {
   return (
     <>
       <SiteHeader
-        current="/"
+        current="/explore"
         title="과목을 마킹하면, 진로별 탐구 방향이 나옵니다"
         lead="내 진로를 저장하고 과목을 담으면 맞춤 주제가 나옵니다. 주제마다 다른 학생들과 얼마나 겹치는 소재인지 함께 보여 줍니다."
       />
