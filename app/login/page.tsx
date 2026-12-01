@@ -1,6 +1,7 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { getSupabase } from "@/lib/supabase/client";
+import { load } from "@/lib/store";
 
 export default function LoginPage() {
   const [email, setEmail] = useState("");
@@ -8,6 +9,13 @@ export default function LoginPage() {
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState(false);
   const sb = getSupabase();
+
+  useEffect(() => {
+    if (!sb) return;
+    sb.auth.getSession().then(({ data }) => {
+      if (data.session) window.location.replace(load<string>("afterLogin", "") || "/");
+    });
+  }, [sb]);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -22,7 +30,7 @@ export default function LoginPage() {
     setMsg(
       error
         ? "메일을 보내지 못했습니다. 주소를 확인하시고, 방금 요청하셨다면 1분쯤 뒤에 다시 시도해 주세요."
-        : `${email} 주소로 로그인 링크를 보냈습니다. 메일의 링크는 휴대폰이나 다른 기기에서 열어도 됩니다.`,
+        : `${email} 주소로 로그인 링크를 보냈습니다. 메일이 보이지 않으면 스팸함도 확인해 주세요. 링크는 휴대폰이나 다른 기기에서 열어도 되고, 연 기기에서 로그인됩니다.`,
     );
   }
 

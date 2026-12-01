@@ -42,6 +42,20 @@ export function recommendModelFor(plan: PlanId, tier: PriceTier) {
   return PLANS[plan][tier].recommendModel;
 }
 
+// 구독 행에서 지금 적용되는 요금제와 가격 구분을 읽습니다(서버와 화면이 같은 규칙을 씁니다)
+export interface SubRow { plan?: string | null; price_tier?: string | null; status?: string | null; coupon_until?: string | null }
+export function planOf(sub: SubRow | null | undefined): { plan: PlanId; tier: PriceTier } {
+  const plan = (sub?.status === "active" ? sub.plan ?? "free" : "free") as PlanId;
+  const couponValid = sub?.price_tier === "coupon" && (!sub.coupon_until || new Date(sub.coupon_until) >= new Date());
+  return { plan, tier: couponValid ? "coupon" : "list" };
+}
+
+// 한국 시간 기준 이번 달 1일 0시
+export function monthStart(): string {
+  const now = new Date(Date.now() + 9 * 3600_000);
+  return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1) - 9 * 3600_000).toISOString();
+}
+
 // 진로역량 피드백은 정가·쿠폰 모두 Sonnet 5.5 + 프롬프트 캐싱, 추천서는 배치 API로 처리합니다(예산 시트 가정).
 export const FEEDBACK_MODEL = MODELS.sonnet;
 export const REPORT_MODEL = MODELS.sonnet;

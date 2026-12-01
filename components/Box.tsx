@@ -5,7 +5,7 @@ import SiteHeader from "@/components/SiteHeader";
 import Meter from "@/components/Meter";
 import { getSupabase } from "@/lib/supabase/client";
 import { STAGES, STAGE_HINT, stages } from "@/lib/design";
-import { MAX_PICKS, load, save, type Pick } from "@/lib/store";
+import { MAX_PICKS, load, rememberPage, save, type Pick } from "@/lib/store";
 import { OVERLAP, type SubjectsFile, type Topic } from "@/lib/types";
 
 const ALL = (1 << STAGES.length) - 1;
@@ -73,7 +73,7 @@ export default function Box() {
               고른 주제 <b>{list.length} / {MAX_PICKS}</b>
               {list.length > 0 && <> · 여섯 단계를 모두 마친 주제 <b>{done}개</b></>}
             </p>
-            <span className="who">{session ? "계정에 저장됩니다" : sb ? "로그인하지 않아 이 기기에만 보관합니다" : "이 기기에만 보관합니다"}</span>
+            <span className="who">{session ? "계정에 저장됩니다" : sb ? <>로그인하지 않아 이 기기에만 보관합니다. <a href="/login" onClick={rememberPage}>로그인하기</a></> : "이 기기에만 보관합니다"}</span>
           </div>
 
           {picks && !list.length && (
