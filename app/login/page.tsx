@@ -47,7 +47,7 @@ export default function LoginPage() {
     const text = `${error.code ?? ""} ${error.message}`;
     if (!code && /otp_disabled|signups? not allowed/i.test(text)) {
       setHead("아직 초대받지 못하셨습니다.");
-      setMsg("이곳은 아무나 가입할 수 없습니다. 회원이 직접 초대한 사람에게만 열립니다. 초대 번호 없이는 들어올 수 없으니, 이미 쓰고 있는 친구나 선배에게 초대를 부탁해 보세요.");
+      setMsg("누군가는 이미 이 안에서 자기 주제를 고르고 있습니다. 같은 주제는 한 사람에게만 추천됩니다. 초대 번호를 받아 오시면 문이 열립니다.");
     } else if (code && (error.status === 500 || /database error|unexpected_failure/i.test(text))) {
       setHead("이 번호로는 들어올 수 없습니다.");
       setMsg("초대 번호는 초대받은 이메일 주소 하나에만, 단 한 번만 열립니다. 번호와 이메일 주소가 초대받은 그대로인지 확인해 주세요. 남의 번호나 이미 쓴 번호는 통하지 않습니다.");
