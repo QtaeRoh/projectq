@@ -93,6 +93,15 @@ export const TRACKS: [string, string][] = [
   ["자율·융합", "자율·융합"],
 ];
 
+// 고1 공통과목은 세부 계열이 아니라 문과·이과 단위로 넓게 봅니다.
+// 예체능·자율·융합과 계열 미정은 어느 쪽에도 묶지 않고 전체에서 고릅니다.
+export const COMMON_GROUP = "공통과목";
+const SIDE: Record<string, "문과" | "이과"> = {
+  "인문": "문과", "사회과학": "문과", "상경·경영": "문과", "사범·교육": "문과",
+  "자연과학": "이과", "공학": "이과", "의약·보건": "이과", "농생명·생활": "이과",
+};
+export const sideOf = (track: string): "문과" | "이과" | null => SIDE[track] ?? null;
+
 export const trackLabel = (t: string) => TRACKS.find((x) => x[0] === t)?.[1] ?? t;
 
 // 주제 키: 주제명 해시. DB 내부 ID는 화면·저장소 어디에도 쓰지 않습니다.
