@@ -6,6 +6,7 @@ import { getAdmin, userFromRequest } from "@/lib/supabase/admin";
 import { limitsFor, recommendModelFor, type PlanId, type PriceTier } from "@/lib/plans";
 import { buildCandidates, buildIngredients, recommendPrompt, type Candidate } from "@/lib/recommend";
 import { costUsd } from "@/lib/pricing";
+import { loadKeywords, overlapOf } from "@/lib/overlap";
 import { topicKey, type Profile, type SubjectsFile } from "@/lib/types";
 
 export const runtime = "nodejs";
@@ -23,23 +24,6 @@ async function loadData(): Promise<SubjectsFile> {
 }
 
 type Admin = ReturnType<typeof getAdmin>;
-
-// 흔한 소재 낱말(서버 전용 표). 10분 동안 기억해 둡니다.
-let kwCache: { at: number; list: { k: string; band: number }[] } | null = null;
-async function loadKeywords(admin: Admin) {
-  if (kwCache && Date.now() - kwCache.at < 600_000) return kwCache.list;
-  const { data } = await admin.from("sat_keywords").select("keyword,band").limit(2000);
-  const list = (data ?? []).map((r) => ({ k: String(r.keyword).replace(/\s+/g, "").toLowerCase(), band: Number(r.band) }));
-  kwCache = { at: Date.now(), list };
-  return list;
-}
-// 겹침 검사: 제목에 들어 있는 낱말 가운데 가장 흔한 단계를 돌려줍니다(0 드묾 · 1 보통 · 2 흔함)
-function overlapOf(title: string, kws: { k: string; band: number }[]): 0 | 1 | 2 {
-  const t = title.replace(/\s+/g, "").toLowerCase();
-  let band = 0;
-  for (const w of kws) if (w.band > band && t.includes(w.k)) band = w.band;
-  return band as 0 | 1 | 2;
-}
 
 // 이미 추천되었거나 누군가 고른 주제 키
 async function claimedKeys(admin: Admin, keys: string[]) {

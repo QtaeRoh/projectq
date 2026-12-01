@@ -420,3 +420,81 @@ button.tag { background: transparent; font: inherit; font-size: 13px; min-height
 @keyframes glow { 0% { box-shadow: 0 0 0 0 var(--pen); } 100% { box-shadow: 0 0 0 10px transparent; } }
 @keyframes scan { 0% { left: 0; } 50% { left: calc(100% - 3px); } 100% { left: 0; } }
 @keyframes sheen { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+
+/* 겹침 눈금: 드묾·보통·흔함 세 칸 */
+.meter { display: inline-flex; gap: 3px; flex: none; margin-top: 5px; }
+.meter i { width: 18px; height: 9px; border: 1.5px solid var(--line); border-radius: 3px; background: var(--pink); }
+.meter.s0 i.on { background: var(--pen); border-color: var(--pen); }
+.meter.s1 i.on { background: var(--soft); border-color: var(--soft); }
+.meter.s2 i.on { background: var(--red); border-color: var(--red); }
+.satline { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--soft); }
+.satline .meter { margin-top: 0; }
+
+/* 추천 이유 */
+.whylab { font-size: 12px; font-weight: 700; color: var(--pen); border: 1px solid var(--pen); border-radius: 4px; padding: 0 6px; margin-right: 6px; white-space: nowrap; }
+.whys { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; font-size: 13px; color: var(--ink); }
+.whys span { background: var(--pink); border-radius: 4px; padding: 1px 7px; }
+.whys .whylab { margin-right: 1px; }
+
+/* 예시 카드 */
+.rc.sample { border-style: dashed; }
+.locked { display: flex; flex-wrap: wrap; gap: 4px; }
+.locked span { font-size: 12px; color: var(--soft); border: 1px dashed var(--line); border-radius: 4px; padding: 1px 7px; opacity: 0.75; }
+.rc.sample .pick { width: 100%; white-space: normal; }
+
+/* 내 주제 점검 */
+.check { border: 2px solid var(--pen); border-radius: 8px; padding: 14px 16px; display: grid; gap: 10px; scroll-margin-top: 64px; }
+.check h3 { font-size: 18px; }
+.check .hint { margin: 0; }
+.checkrow { display: flex; gap: 8px; }
+.checkrow input { flex: 1; font-size: 16px; min-height: 46px; border: 1.5px solid var(--line); border-radius: 8px; padding: 0 12px; background: var(--card); color: var(--ink); }
+.checkres { display: grid; gap: 8px; background: var(--pink); border-radius: 8px; padding: 12px; }
+.checkres .q { font-size: 15.5px; }
+.checkres .pick { background: var(--card); width: fit-content; }
+.checkres .pick[aria-pressed="true"] { background: var(--red); }
+.near > b { font-size: 14px; color: var(--pen); }
+.near ul { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 8px; font-size: 14.5px; }
+.near li { display: grid; gap: 4px; border-top: 1px dashed var(--line); padding-top: 8px; }
+.minelinks { display: flex; flex-wrap: wrap; gap: 0 18px; margin-top: 8px; }
+.minelinks .flowlink { margin-top: 0; }
+
+/* 내 탐구 보관함 */
+.boxhead { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 16px; }
+.boxhead p { margin: 0; font-size: 16px; }
+.boxlist { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 14px; }
+.bx { background: var(--card); border: 1.5px solid var(--line); border-radius: 8px; padding: 16px; display: grid; gap: 10px; align-content: start; }
+.bx h2 { font: 700 17px/1.45 "Noto Sans KR", sans-serif; letter-spacing: 0; }
+.bx .meta { align-items: center; }
+.prog { display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--soft); }
+.prog .track { flex: 1; height: 8px; border-radius: 4px; background: var(--pink); border: 1px solid var(--line); overflow: hidden; }
+.prog .track i { display: block; height: 100%; background: var(--pen); transition: width 0.3s; }
+.prog b { color: var(--ink); white-space: nowrap; }
+.stagelist { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.stg { width: 100%; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px; align-items: start; text-align: left; border: 1px solid transparent; border-radius: 8px; background: transparent; color: var(--ink); padding: 8px; min-height: 44px; font-size: 14.5px; }
+.stg:hover { border-color: var(--line); }
+.stg i { width: 16px; height: 22px; border: 1.5px solid var(--red); border-radius: 50%; margin-top: 1px; }
+.stg b { color: var(--red-ink); margin-right: 8px; }
+.stg[aria-pressed="true"] i { background: var(--pen); border-color: var(--pen); }
+.stg[aria-pressed="true"] span { color: var(--soft); }
+.stg[aria-pressed="true"] b { color: var(--pen); }
+.bxnote { margin: 0; font-size: 14px; }
+.bxnote b { color: var(--pen); margin-right: 6px; }
+
+@media (max-width: 600px) {
+  .checkrow { flex-direction: column; }
+  .boxlist { grid-template-columns: minmax(0, 1fr); }
+  .checkres .pick { width: 100%; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .meter i.on { animation: pop 0.3s cubic-bezier(0.3, 1.5, 0.5, 1) backwards; }
+  .meter i.on:nth-child(2) { animation-delay: 0.08s; }
+  .meter i.on:nth-child(3) { animation-delay: 0.16s; }
+  .checkres, .near, .bx { animation: rise 0.3s ease-out backwards; }
+  .bx { animation-delay: calc(var(--i, 0) * 60ms); }
+  .stg { transition: border-color 0.15s; }
+  .stg i { transition: background 0.2s, border-color 0.2s; }
+  .stg[aria-pressed="true"] i { animation: pop 0.28s cubic-bezier(0.3, 1.5, 0.5, 1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .prog .track i { transition: none; }
+}

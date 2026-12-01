@@ -4,34 +4,27 @@ import type { Session } from "@supabase/supabase-js";
 import { getSupabase } from "@/lib/supabase/client";
 import { buildCandidates } from "@/lib/recommend";
 import SiteHeader from "@/components/SiteHeader";
+import Meter from "@/components/Meter";
+import { STAGES, stages } from "@/lib/design";
 import { EMPTY_PROFILE as EMPTY, MAX_PICKS, load, save, type Pick } from "@/lib/store";
 import { OVERLAP, TRACKS, topicKey, trackLabel, type DataMeta, type Issue, type Profile, type SubjectsFile, type Topic, type TrackData } from "@/lib/types";
 
 const ORDER = ["국어", "수학", "영어", "사회", "과학", "기술·가정/정보", "교양", "예술", "체육", "제2외국어/한문"];
 const COMMON = "공통과목"; // 고1은 선택과목이 아니라 공통과목에서 고릅니다
 interface Rate { picked: number; members: number; same_track_picked: number; same_track_members: number }
+// 내 주제 점검 결과: sat은 서버 겹침 검사, near는 공개 자료에서 찾은 비슷한 주제
+interface Near { t: string; subj: string; sat?: 0 | 1 | 2; alt?: string }
+interface Check { loading: boolean; title: string; sat?: 0 | 1 | 2; taken?: boolean; msg: string; near: Near[] }
+const OWN = "직접 정한 주제";
+// 비슷한 주제를 찾을 때 건너뛰는 낱말(어느 주제에나 붙는 말)
+const STOP = new Set(["영향", "분석", "비교", "탐구", "연구", "조사", "관계", "활용", "방안", "변화", "미치는", "통한", "대한", "위한", "따른", "이용한", "중심으로", "사례", "원리", "이해", "고찰", "효과"]);
+const CHECK_TEXT: Record<0 | 1 | 2, string> = {
+  0: "자주 쓰이는 소재 낱말은 보이지 않습니다. 직접 구할 수 있는 자료가 있는지 먼저 확인해 보세요.",
+  1: "앞선 학생들이 가끔 다룬 소재가 들어 있습니다. 무엇을 어떤 자료로 확인하는지가 제목에 드러나면 구별됩니다.",
+  2: "앞선 학생들이 자주 다룬 소재가 들어 있습니다. 소재를 버리기보다 대상과 범위(지역·기간·집단)를 좁히거나 확인하는 방법을 바꿔 보세요.",
+};
+
 interface AiPick { title: string; reason: string; question: string; fresh?: boolean; issue?: string; unit?: string; base: { title: string; subj: string; track: string; sat?: 0 | 1 | 2 } }
-
-const STAGES = ["문제제기", "설계", "실행", "분석", "해석", "성찰"];
-
-// 6단계 탐구 설계 문장을 단계별로 나눕니다
-function stages(design: string): [string, string][] {
-  // 형식 1: "문제제기: … 설계: …"
-  const parts = design.split(new RegExp(`(${STAGES.join("|")}):`)).map((x) => x.trim());
-  const out: [string, string][] = [];
-  for (let i = 1; i < parts.length - 1; i += 2) if (parts[i + 1]) out.push([parts[i], parts[i + 1]]);
-  if (out.length >= 3) return out;
-  // 형식 2: "…에서 출발한다(문제제기). …을 만든다(설계)."
-  const tail: [string, string][] = [];
-  for (const m of design.matchAll(/([^()]+?)\((문제제기|설계|실행|분석|해석|성찰)\)\.?/g)) {
-    const text = m[1].replace(/^[\s.]+/, "").trim();
-    if (text) tail.push([m[2], /[.다]$/.test(text) ? text.replace(/([^.])$/, "$1.") : text]);
-  }
-  if (tail.length >= 3) return tail;
-  // 형식 3: 단계 표시가 없는 줄글 → 문장 순서대로 번호를 붙입니다
-  const sentences = design.split(/(?<=다\.)\s+/).map((x) => x.trim()).filter(Boolean);
-  return sentences.length >= 3 ? sentences.map((x, i) => [`${i + 1}단계`, x] as [string, string]) : out;
-}
 
 // 설계 코칭: 설계의 뼈대와 자료 찾는 길까지 안내합니다. 보고서 문장은 써 주지 않습니다.
 function Coach({ x }: { x: Topic }) {
@@ -81,6 +74,9 @@ export default function Explorer() {
   const [ai, setAi] = useState<{ loading: boolean; picks: AiPick[]; msg: string }>({ loading: false, picks: [], msg: "" });
   const [newOnes, setNew] = useState<string[]>([]); // 방금 받은 추천 표시용
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({}); // 교과군 펼침 상태(직접 연 것)
+  const [restored, setRestored] = useState(false);
+  const [mine, setMine] = useState("");
+  const [chk, setChk] = useState<Check>({ loading: false, title: "", msg: "", near: [] });
 
   // 데이터·세션·저장값 불러오기
   useEffect(() => {
@@ -90,11 +86,20 @@ export default function Explorer() {
     setProfile(p);
     setDraft({ track: p.track, dept: p.dept, keywords: p.keywords });
     setPicks(load<Pick[]>("picks", []));
+    // 다시 들어왔을 때 보던 과목·계열·펼쳐 둔 교과군을 그대로 되살립니다
+    const v = load<{ s: string | null; t: string | null; o: Record<string, boolean> }>("view", { s: null, t: null, o: {} });
+    setSubject(v.s ?? null);
+    setTrack(v.t ?? null);
+    setOpenGroups(v.o ?? {});
+    setRestored(true);
     if (!sb) return;
     sb.auth.getSession().then(({ data }) => setSession(data.session));
     const { data: sub } = sb.auth.onAuthStateChange((_e, s) => setSession(s));
     return () => sub.subscription.unsubscribe();
   }, [sb]);
+  useEffect(() => {
+    if (restored) save("view", { s: subjectSel, t: track, o: openGroups });
+  }, [restored, subjectSel, track, openGroups]);
 
   // 로그인 회원은 서버 값으로 덮어씁니다
   useEffect(() => {
@@ -172,7 +177,7 @@ export default function Explorer() {
 
   // 자세히 볼 과목: 직접 고른 과목 → 담은 과목 가운데 탐구 자료가 있는 첫 과목 → 담은 첫 과목 → 기본 과목
   const subject =
-    subjectSel ??
+    (subjectSel && (!data || data.subjects[subjectSel]) ? subjectSel : null) ??
     profile.subjects.find((s) => data?.subjects[s]?.tracks.some((t) => t.topics.length)) ??
     profile.subjects.find((s) => data?.subjects[s]) ??
     "확률과 통계";
@@ -249,6 +254,54 @@ export default function Explorer() {
     }
   }
 
+  // 내 주제 점검: 겹침 단계는 서버가 검사하고, 비슷한 주제는 공개 자료에서 찾습니다
+  function nearTopics(title: string): Near[] {
+    if (!data) return [];
+    // 조사를 떼고 견줍니다("기후변화가" → "기후변화")
+    const words = [...new Set(title.split(/[^0-9A-Za-z가-힣]+/).map((w) => (w.length >= 3 ? w.replace(/(으로|에서|에게|이|가|은|는|을|를|의|에|와|과|로)$/, "") : w)).filter((w) => w.length >= 2 && !STOP.has(w)))];
+    if (!words.length) return [];
+    const found = new Map<string, Near & { n: number }>();
+    for (const [subj, v] of Object.entries(data.subjects))
+      for (const t of v.tracks)
+        for (const x of t.topics) {
+          const n = words.filter((w) => x.t.includes(w)).length;
+          if (n && !found.has(x.t)) found.set(x.t, { t: x.t, subj, sat: x.sat, alt: x.alt, n });
+        }
+    const need = words.length >= 3 ? 2 : 1;
+    return [...found.values()].filter((x) => x.n >= need && x.t !== title).sort((a, b) => b.n - a.n).slice(0, 3);
+  }
+  async function runCheck(e: React.FormEvent) {
+    e.preventDefault();
+    const title = mine.replace(/\s+/g, " ").trim();
+    if (title.length < 6) return setChk({ loading: false, title: "", msg: "주제를 6자 이상으로 적어 주세요.", near: [] });
+    const near = nearTopics(title);
+    if (!sb || !session) return setChk({ loading: false, title, msg: "겹침 점검은 로그인 후 쓸 수 있습니다.", near });
+    setChk({ loading: true, title, msg: "", near });
+    try {
+      const res = await fetch("/api/check", { method: "POST", headers: { authorization: `Bearer ${session.access_token}`, "content-type": "application/json" }, body: JSON.stringify({ title }) });
+      const j = await res.json();
+      if (!res.ok) return setChk({ loading: false, title, msg: j.error ?? "점검하지 못했습니다.", near });
+      setChk({ loading: false, title, sat: j.sat, taken: j.taken, msg: "", near });
+    } catch {
+      setChk({ loading: false, title, msg: "점검하지 못했습니다. 연결 상태를 확인한 뒤 다시 시도해 주세요.", near });
+    }
+  }
+
+  // 과목을 담기 전에 보여 주는 예시 주제(제목과 겹침 정도만 보이고, 설계는 과목을 담으면 열립니다)
+  const samples = useMemo(() => {
+    if (!data || profile.subjects.length) return [];
+    const want = profile.grade === 1 ? ["통합사회", "통합과학", "공통국어"] : ["확률과 통계", "생명과학", "사회와 문화"];
+    const out: { subj: string; t: string; sat?: 0 | 1 | 2 }[] = [];
+    for (const subj of want) {
+      const v = data.subjects[subj];
+      if (!v) continue;
+      const tr = v.tracks.find((t) => t.track === profile.track && t.topics.length) ?? v.tracks.find((t) => t.topics.length);
+      const x = tr?.topics.find((t) => t.sat !== 2 && t.design) ?? tr?.topics.find((t) => t.sat !== 2);
+      if (x) out.push({ subj, t: x.t, sat: x.sat });
+    }
+    return out;
+  }, [data, profile.subjects.length, profile.grade, profile.track]);
+
   // 겹침 정도(앞선 학생 기록 기준)와 회원 선택 현황을 함께 보여 줍니다
   function rateRow(title: string, subj: string, tr: string, sat?: 0 | 1 | 2) {
     const k = topicKey(title);
@@ -271,7 +324,7 @@ export default function Explorer() {
     return (
       <div className="pickrow">
         <span className="rate">
-          <span className={`bar${sat === undefined ? "" : ` s${sat}`}`}><i style={{ width: `${Math.min(100, pct)}%` }} /></span>
+          {sat !== undefined ? <Meter sat={sat} /> : <span className="bar"><i style={{ width: `${Math.min(100, pct)}%` }} /></span>}
           <span>
             {o && <><b>겹침 {o.word}</b> · {o.text}</>}
             {o && member && <br />}
@@ -460,6 +513,24 @@ export default function Explorer() {
               </div>
             )}
 
+            {!done2 && samples.length > 0 && (
+              <>
+                <h3 className="kept">이런 주제가 나옵니다 <span>예시 · 과목을 담으면 내 진로에 맞춰 바뀝니다</span></h3>
+                <div className="reclist">
+                  {samples.map((x, i) => (
+                    <div className="rc sample" key={x.t} style={{ "--i": i } as React.CSSProperties}>
+                      <div className="meta"><span className="tag red">{x.subj}</span><span className="tag">예시</span></div>
+                      <h4>{x.t}</h4>
+                      {x.sat !== undefined && <span className="rate"><Meter sat={x.sat} /><span><b>겹침 {OVERLAP[x.sat].word}</b></span></span>}
+                      <div className="locked" aria-hidden="true">{STAGES.map((n) => <span key={n}>{n}</span>)}</div>
+                      <p className="why2">설계 코칭 6단계와 자료 찾는 길은 과목을 담으면 열립니다.</p>
+                      <button className="pick" onClick={() => markSubject(x.subj)}>「{x.subj}」 담고 열어 보기</button>
+                    </div>
+                  ))}
+                </div>
+              </>
+            )}
+
             {ai.msg && (
               <p className="aimsg" role="status">
                 {ai.msg}
@@ -494,7 +565,7 @@ export default function Explorer() {
                         <span className="tag orig">원래 주제: {p.base.title}</span>
                       )}
                     </div>
-                    <p className="why2">{p.reason}</p>
+                    <p className="why2"><b className="whylab">추천 이유</b>{p.reason}</p>
                     <dl><dt>진로역량 질문</dt><dd>{p.question}</dd></dl>
                     {rateRow(p.base.title, p.base.subj, p.base.track, p.base.sat)}
                   </div>
@@ -508,11 +579,46 @@ export default function Explorer() {
                 <div className="rc" key={x.title} style={{ "--i": i } as React.CSSProperties}>
                   <div className="meta"><button className="tag red" onClick={() => viewSubject(x.subj)}>{x.subj}</button><span className="tag">{x.kind === "issue" ? "시의성 주제" : "교과 탐구"}</span></div>
                   <h4>{x.title}</h4>
-                  <p className="why2">{x.why.join(" · ") || "교과 연계 주제"}</p>
+                  <div className="whys"><b className="whylab">추천 이유</b>{(x.why.length ? x.why : ["교과 연계 주제"]).map((w) => <span key={w}>{w}</span>)}</div>
                   {rateRow(x.title, x.subj, x.track, x.sat)}
                 </div>
               ))}
             </div>
+
+            <form className="check" id="check" onSubmit={runCheck}>
+              <h3>내 주제 점검</h3>
+              <p className="hint top">직접 생각했거나 다른 곳에서 추천받은 주제를 적으면, 앞선 학생들이 자주 다룬 소재인지 알려 드립니다.</p>
+              <div className="checkrow">
+                <input aria-label="점검할 주제" placeholder="예: 항생제 내성균 증가 추이를 지수함수로 비교" maxLength={80} value={mine} onChange={(e) => setMine(e.target.value)} />
+                <button className="save" type="submit" disabled={chk.loading}>{chk.loading ? "점검하는 중…" : "점검하기"}</button>
+              </div>
+              {chk.msg && <p className="aimsg" role="status">{chk.msg}{!session && sb && chk.title && <> <a href="/login">로그인하기</a></>}</p>}
+              {chk.sat !== undefined && (
+                <div className="checkres" role="status" key={chk.title}>
+                  <b className="q">「{chk.title}」</b>
+                  <span className="rate"><Meter sat={chk.sat} /><span><b>겹침 {OVERLAP[chk.sat].word}</b> · {CHECK_TEXT[chk.sat]}</span></span>
+                  {chk.taken && <p className="altnote"><b>이미 나간 주제</b> 같은 제목의 주제를 다른 회원이 받았거나 골랐습니다. 대상이나 방법을 바꿔 보세요.</p>}
+                  <button type="button" className="pick" aria-pressed={picks.some((p) => p.k === topicKey(chk.title))} onClick={() => togglePick(chk.title, OWN, profile.track)}>
+                    {picks.some((p) => p.k === topicKey(chk.title)) ? "선택함" : "내가 고른 주제에 담기"}
+                  </button>
+                </div>
+              )}
+              {chk.title && chk.near.length > 0 && (
+                <div className="near">
+                  <b>비슷한 주제</b>
+                  <ul>
+                    {chk.near.map((x) => (
+                      <li key={x.t}>
+                        <span>{x.t} <button type="button" className="tag red" onClick={() => viewSubject(x.subj)}>{x.subj}</button></span>
+                        {x.sat !== undefined && <span className="satline"><Meter sat={x.sat} /> 겹침 {OVERLAP[x.sat].word}</span>}
+                        {x.alt && <p className="altnote"><b>방향을 바꾼다면</b> {x.alt}</p>}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+              <p className="hint">겹침 정도는 제목에 든 소재만 보고 판단한 것입니다. 주제가 좋은지는 직접 탐구할 수 있는지에 달려 있습니다.</p>
+            </form>
 
             <div className="mine" id="mine">
               <h3>내가 고른 주제 <span>{picks.length} / {MAX_PICKS}</span></h3>
@@ -528,7 +634,10 @@ export default function Explorer() {
               ) : (
                 <p className="who">마음에 드는 주제에서 「이 주제 선택」을 누르면 여기에 모입니다.</p>
               )}
-              <a className="flowlink" href="/flow">고른 주제를 3개년 탐구 흐름으로 보기</a>
+              <div className="minelinks">
+                <a className="flowlink" href="/box">내 탐구 보관함에서 진행 표시하기</a>
+                <a className="flowlink" href="/flow">고른 주제를 3개년 탐구 흐름으로 보기</a>
+              </div>
             </div>
           </section>
         </div>
