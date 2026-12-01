@@ -26,6 +26,7 @@ export default function FlowView() {
   const [track, setTrack] = useState("");
   const [question, setQuestion] = useState("");
   const [note, setNote] = useState("");
+  const [more, setMore] = useState(false);
 
   useEffect(() => {
     fetch("/data/flows.json").then((r) => r.json()).then((d: FlowsFile) => setFlows(d.flows));
@@ -116,6 +117,7 @@ export default function FlowView() {
   }
 
   const shown = flows.filter((f) => !track || f.track === track);
+  const FIRST = 3; // 예시는 3개만 먼저 보여 주고 나머지는 눌러서 펼칩니다
   const flowTracks = TRACKS.filter(([k]) => flows.some((f) => f.track === k));
 
   return (
@@ -205,7 +207,7 @@ export default function FlowView() {
             {flowTracks.map(([k, l]) => <button key={k} className="tab" aria-pressed={track === k} onClick={() => setTrack(k)}>{l}</button>)}
           </div>
           {track && !shown.length && <p className="empty">{trackLabel(track)} 계열의 예시는 아직 준비되지 않았습니다. 다른 계열의 이어지는 방식을 참고해 보세요.</p>}
-          {shown.map((f) => (
+          {shown.slice(0, more ? shown.length : FIRST).map((f) => (
             <article className="flow" key={f.name}>
               <header><span className="tag red">{trackLabel(f.track)}</span><span className="tag">{f.sub}</span><h3>{f.name}</h3></header>
               <ol>
@@ -225,6 +227,9 @@ export default function FlowView() {
               {f.caution && <p className="altnote"><b>주의할 점</b> {f.caution}</p>}
             </article>
           ))}
+          {!more && shown.length > FIRST && (
+            <button className="copy morebtn" onClick={() => setMore(true)}>예시 {shown.length - FIRST}개 더 보기</button>
+          )}
         </div>
       </section>
       <div id="toast" role="status" aria-live="polite" className={note ? "on" : ""}>{note}</div>
