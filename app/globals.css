@@ -595,12 +595,8 @@ button.tag { background: transparent; font: inherit; font-size: 13px; min-height
 .lpline li { padding: 12px 0; border-top: 1px solid rgba(255, 255, 255, 0.14); }
 .lpline .no li { color: #8b95a1; font-weight: 500; }
 
-.lpnums { margin: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 28px 16px; text-align: center; }
-.lpnums dd { margin: 0; font-size: clamp(38px, 6vw, 68px); font-weight: 700; letter-spacing: -0.04em; line-height: 1.1; font-variant-numeric: tabular-nums; }
-.lpnums dt { margin-top: 6px; color: var(--s); font-size: 16px; font-weight: 500; }
-.lpasof { margin-top: clamp(24px, 3vw, 40px) !important; text-align: center; color: var(--s); font-size: 14px; }
 
-.lpend { text-align: center; padding-top: clamp(40px, 6vw, 80px); }
+.lpend { text-align: center; }
 .lpfoot { padding: 28px 20px 40px; border-top: 1px solid var(--hair); font-size: 14px; color: var(--s); }
 .lpfoot .lpin { display: flex; flex-wrap: wrap; gap: 8px 24px; align-items: center; justify-content: space-between; }
 .lpfoot b { color: var(--k); }
@@ -612,7 +608,6 @@ button.tag { background: transparent; font: inherit; font-size: 13px; min-height
   .lpnav nav { display: none; }
   .lpsteps, .lpbento, .lpline { grid-template-columns: minmax(0, 1fr); }
   .lptile.wide { grid-template-columns: minmax(0, 1fr); }
-  .lpnums { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .lpsteps li { display: grid; grid-template-columns: 44px minmax(0, 1fr); column-gap: 8px; }
   .lpsteps i { grid-row: span 2; font-size: 40px; }
   .lpsteps b { margin-top: 4px; }

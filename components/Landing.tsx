@@ -7,7 +7,6 @@ import { arrivedByLink, getSupabase, linkFailed } from "@/lib/supabase/client";
 import { OVERLAP } from "@/lib/types";
 
 export interface Sample { subject: string; track: string; t: string; q: string; unit: string }
-interface Meta { asOf: string; subjects: number; topics: number; issues: number; depts: number; common: number }
 
 // 로그인 메일의 링크는 이 화면으로 돌아옵니다. 로그인 처리는 주제 찾기 화면이 맡으므로 그대로 넘깁니다.
 if (typeof window !== "undefined" && window.location.pathname === "/" && (arrivedByLink || linkFailed)) {
@@ -30,7 +29,7 @@ const STEPS: [string, string][] = [
 const DO = ["주제 후보와 탐구 질문", "여섯 단계 설계의 뼈대", "자료를 찾는 길과 주의할 점", "다음 학년으로 잇는 방법"];
 const DONT = ["보고서·발표문 본문", "생활기록부(세특) 문장", "하지 않은 실험·조사의 결과", "확인하지 않은 자료의 제목·주소"];
 
-export default function Landing({ samples, meta }: { samples: Sample[]; meta: Meta }) {
+export default function Landing({ samples }: { samples: Sample[] }) {
   const [member, setMember] = useState(false);
   const canLogin = !!getSupabase();
 
@@ -45,7 +44,6 @@ export default function Landing({ samples, meta }: { samples: Sample[]; meta: Me
   const first = samples[0];
   const second = samples[1] ?? first;
   const start = member ? "주제 찾기로 이어가기" : "주제 찾기 시작하기";
-  const n = (v: number) => v.toLocaleString("ko-KR");
 
   return (
     <div className="lp">
@@ -160,18 +158,6 @@ export default function Landing({ samples, meta }: { samples: Sample[]; meta: Me
                 </div>
               </div>
             </div>
-          </div>
-        </section>
-
-        <section className="lpsec">
-          <div className="lpin">
-            <dl className="lpnums">
-              <div className="lpr"><dd>{n(meta.subjects)}</dd><dt>과목</dt></div>
-              <div className="lpr"><dd>{n(meta.topics)}</dd><dt>탐구 방향</dt></div>
-              <div className="lpr"><dd>{n(meta.issues)}</dd><dt>시의성 이슈</dt></div>
-              <div className="lpr"><dd>{n(meta.depts)}</dd><dt>연결된 학과</dt></div>
-            </dl>
-            <p className="lpasof">2022 개정 교육과정 기준 · 선택과목 {n(meta.subjects - meta.common)}개와 고1 공통과목 {n(meta.common)}개 · 자료 기준일 {meta.asOf}</p>
           </div>
         </section>
 
