@@ -17,7 +17,7 @@
 - DB 스키마 적용: Supabase 대시보드 SQL 편집기에서 `supabase/migrations/0001_init.sql` 실행, 또는 `supabase db push`
 
 ## 폴더
-- `components/Landing.tsx` — 첫 화면(`/`, 서비스 소개). 예시 주제와 건수는 `app/page.tsx`가 빌드할 때 `public/data/`에서 읽습니다. 로그인 메일 링크로 돌아오면 `/explore`로 넘깁니다.
+- `components/Landing.tsx` — 첫 화면(`/`, 서비스 소개). 예시 주제는 `app/page.tsx`가 빌드할 때 `public/data/`에서 읽습니다. 로그인 메일 링크로 돌아오면 `/explore`로 넘깁니다.
 - `components/Explorer.tsx` — 주제 찾기 화면(`/explore`: 진로 설정, 맞춤 추천, 과목 보드, 결과)
 - `lib/plans.ts` — 요금제·월 한도·모델. **가격을 바꾸면 예산 시트와 docs/BUSINESS.md도 함께 고칩니다.**
 - `lib/recommend.ts` — 규칙 기반 맞춤 랭킹 + AI 추천 프롬프트
