@@ -48,6 +48,7 @@ export default function SiteHeader({ current, title, lead, children }: { current
               <>
                 {plan && <span className="plan">{PLAN_LABEL[plan] ?? plan}</span>}
                 <span className="email">{session.user.email}</span>
+                <a href="/invite">초대하기</a>
                 <button onClick={async () => { await sb.auth.signOut(); clearLocal(); window.location.href = "/"; }}>로그아웃</button>
               </>
             ) : (

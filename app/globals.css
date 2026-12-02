@@ -200,8 +200,12 @@ footer { color: var(--soft); font-size: 13px; }
 .login p { margin: 0 0 16px; color: var(--soft); font-size: 15px; }
 .login label { display: grid; gap: 6px; font-size: 14px; font-weight: 700; color: var(--pen); margin-bottom: 12px; }
 .login input { width: 100%; font-size: 16px; min-height: 48px; border: 1.5px solid var(--line); border-radius: 8px; padding: 0 12px; background: var(--card); color: var(--ink); }
+.login label small { font-weight: 400; color: var(--soft); margin-left: 4px; }
+.login .help { margin: -4px 0 14px; font-size: 13px; }
 .login .save { width: 100%; min-height: 48px; }
 .login .msg { margin: 14px 0 0; font-size: 14px; background: var(--pink); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; color: var(--ink); }
+.login .msg.deny { border: 1.5px solid var(--red); }
+.login .msg.deny b { display: block; font-size: 17px; color: var(--red-ink); margin-bottom: 4px; }
 .login .back { display: inline-block; margin-top: 16px; font-size: 14px; }
 
 @media (max-width: 980px) {
@@ -629,3 +633,25 @@ button.tag { background: transparent; font: inherit; font-size: 13px; min-height
     .lpr { animation: lprise linear both; animation-timeline: view(); animation-range: entry 0% entry 40%; }
   }
 }
+
+/* 초대하기 */
+.inv { max-width: 760px; display: grid; gap: 20px; }
+.invbox { border: 1.5px solid var(--line); border-radius: 10px; background: var(--card); padding: clamp(18px, 3vw, 26px); }
+.invbox h2 { font-size: 22px; font-weight: 800; margin-bottom: 14px; }
+.invbox form { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; }
+.invbox label { flex: 1 1 260px; display: grid; gap: 6px; font-size: 14px; font-weight: 700; color: var(--pen); }
+.invbox input { width: 100%; font-size: 16px; min-height: 48px; border: 1.5px solid var(--line); border-radius: 8px; padding: 0 12px; background: var(--card); color: var(--ink); }
+.invbox .save { min-height: 48px; }
+.invmsg { margin: 12px 0 0; font-size: 14px; background: var(--pink); border: 1px solid var(--red); border-radius: 8px; padding: 10px 12px; }
+.invmade { margin-top: 14px; border: 1.5px solid var(--pen); border-radius: 10px; padding: 16px; display: grid; gap: 10px; }
+.invmade p { margin: 0; font-size: 15px; }
+.invmade strong { font: 800 clamp(26px, 6vw, 34px) ui-monospace, "Cascadia Mono", Consolas, monospace; letter-spacing: 0.06em; color: var(--pen); }
+.invacts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.invacts code { font: 700 15px ui-monospace, "Cascadia Mono", Consolas, monospace; letter-spacing: 0.04em; }
+.invhelp { margin: 16px 0 0; padding-left: 18px; color: var(--soft); font-size: 14px; }
+.invhelp li { margin-bottom: 4px; }
+.invlist { list-style: none; margin: 0; padding: 0; }
+.invlist li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 16px; padding: 12px 0; border-top: 1px dashed var(--line); }
+.invlist li:first-child { border-top: 0; padding-top: 0; }
+.invlist li > div:first-child { display: grid; gap: 2px; }
+.invlist span { font-size: 14px; color: var(--soft); }
